@@ -1,0 +1,348 @@
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using ShaderLabCourse.Showcase.TradeWind;
+using static UnityEngine.Mathf;
+using V=UnityEngine.Vector3;
+
+namespace ShaderLabCourse.Showcase
+{
+    // The bay and the optional fly-through share geometry, water, shadows and reflections.
+    [ExecuteAlways,RequireComponent(typeof(MeshRenderer))]
+    public sealed partial class TidalEye : MonoBehaviour
+    {
+        public Camera view;
+        public Shader skyShader;
+        [HideInInspector] public AudioClip soundtrack;
+        public UniversalRenderPipelineAsset coursePipeline;
+        [Range(512,3072)] public int skyResolution=1920;
+        [Range(0,2)] public float speed=1;
+        [Range(0,120)] public float stillTime=2;
+        public enum LightSetting { Cycle,Noon,Sunset,Night }
+        public enum WeatherSetting { Cycle,Clear,Mist,Rain,Thunder }
+        public LightSetting lighting;
+        public WeatherSetting weather;
+        [Range(0,1)] public float music=.35f;
+
+        RenderPipelineAsset previous;
+        bool ownsPipeline,touring,hold;
+        Material sky;
+        Mesh quad;
+        RenderTexture page,reflection,shadows,veil,scratch;
+        MaterialPropertyBlock uniforms,pass,filter;
+        MeshRenderer canvas;
+        Texture2D noise;
+        CommandBuffer cmd;
+        GalleryFlight flight;
+        GalleryWorld world;
+        GallerySky atmosphere;
+        SailingSession session;
+        float clock;
+        int lastWeather;
+
+        void OnEnable()
+        {
+            flight=new GalleryFlight();
+            flight.Shot(0,1);
+            atmosphere=new GallerySky();
+            clock=0;touring=hold=false;
+            bool live=Application.IsPlaying(gameObject);
+            session=new SailingSession(transform,live);
+            if(!live)return;
+            StartDawn();
+            if(coursePipeline)
+            {
+                previous=QualitySettings.renderPipeline;
+                QualitySettings.renderPipeline=coursePipeline;
+                ownsPipeline=true;
+            }
+            lastWeather=(int)weather;
+            session.voyage.Weather.Select(lastWeather);
+        }
+
+        void Init(bool ocean=true)
+        {
+            if(!canvas)canvas=GetComponent<MeshRenderer>();
+            if(ocean && world==null)world=new GalleryWorld();
+            if(sky && sky.shader==skyShader && noise)return;
+            if(sky)Free(sky);
+            sky=new Material(skyShader){hideFlags=HideFlags.HideAndDontSave};
+            if(noise)return;
+            uniforms=new MaterialPropertyBlock();pass=new MaterialPropertyBlock();filter=new MaterialPropertyBlock();
+            cmd=new CommandBuffer{name="Trade Wind / single sea"};
+            quad=GetComponent<MeshFilter>().sharedMesh;
+            noise=new Texture2D(256,256,TextureFormat.RGBA32,false,true){
+                name="Trade Wind / random lattice",hideFlags=HideFlags.HideAndDontSave,
+                wrapMode=TextureWrapMode.Repeat,filterMode=FilterMode.Bilinear};
+            var data=new byte[256*256*4];new System.Random(739931).NextBytes(data);
+            noise.LoadRawTextureData(data);noise.Apply(false,true);
+        }
+
+        void OnGUI()
+        {
+            if(!Application.IsPlaying(gameObject) || session==null)return;
+            if(OnLand)
+            {
+                if(Event.current.type==EventType.Repaint)session.panel.DrawSun(Run,recordSun,session.score,PortraitView);
+                return;
+            }
+            if(touring)
+            {
+                flight.PointerEvent(Event.current);
+                if(Event.current.type==EventType.Repaint && clock<4)
+                    session.panel.TourHint();
+                return;
+            }
+            if(Event.current.type!=EventType.Repaint)return;
+            var puzzle=session.journey;
+            if(puzzle.Active)session.panel.Draw(session.voyage,false,false,false,puzzle,session.score);
+            else if(puzzle.Curtain<=.12f)
+                session.panel.DrawBay(session.voyage,session.paused,session.chart,session.hideHud,session.score,puzzle,session.passage);
+        }
+
+        internal void SwitchCamera()
+        {
+            if(!touring && !session.CanTour)return;
+            touring=!touring;
+            hold=false;
+            if(touring)
+            {
+                clock=0;
+                flight=new GalleryFlight();
+                flight.Shot(0,1);
+            }
+            atmosphere=new GallerySky();
+            Draw(touring?clock:session.Clock,view.aspect,0,true,touring);
+        }
+
+        void LateUpdate()
+        {
+            if(!view || !skyShader || session==null)return;
+            if(!Application.IsPlaying(gameObject)){RenderAt(stillTime,view.aspect);return;}
+            float dt=Min(.1f,Time.captureDeltaTime>0?Time.captureDeltaTime:Time.unscaledDeltaTime);
+            session.score.Volume=music;
+            if(!touring && UpdateDawn(dt))return;
+            if((Input.GetKeyDown(KeyCode.F9) && (touring || session.CanTour)) || (touring && Input.GetKeyDown(KeyCode.Escape)))
+            {
+                SwitchCamera();
+                return;
+            }
+            if(!session.journey.Active && Input.GetKeyDown(KeyCode.T))
+                lighting=(LightSetting)(((int)lighting+1)%4);
+            if(touring)
+            {
+                if(Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.P))hold=!hold;
+                if(Input.GetKeyDown(KeyCode.Y))weather=(WeatherSetting)(((int)weather+1)%5);
+                if(!hold)clock+=dt*speed;
+                flight.Control(clock,dt);
+                Draw(clock,view.aspect,dt,false,true);
+                session.TourSound(dt,atmosphere.Squall,world.Wind.y*12,hold);
+                return;
+            }
+            var climate=session.voyage.Weather;
+            if(lastWeather!=(int)weather)climate.Select((int)weather);
+            session.Tick(Min(.12f,Time.deltaTime)*speed,view.aspect);
+            weather=(WeatherSetting)climate.Mode;
+            lastWeather=climate.Mode;
+            Draw(session.Clock,view.aspect,session.paused || session.chart?0:dt,false,false);
+        }
+
+        public static float Swell(float x,float z,float t)=>GalleryWorld.Water(x,z,t,0);
+
+        // Inspector scrubbing and the postcard exporter use the same world and render passes.
+        public void RenderAt(float t,float aspect)
+        {
+            if(!view || !skyShader || flight==null)return;
+            flight.Shot(t,1);
+            Draw(t,aspect,0,true,true);
+        }
+
+        static void Target(ref RenderTexture rt,int w,int h,RenderTextureFormat fmt,string name,int depth=24)
+        {
+            if(rt && rt.width==w && rt.height==h && rt.IsCreated())return;
+            Free(rt);
+            rt=new RenderTexture(w,h,depth,fmt,RenderTextureReadWrite.Linear)
+            {
+                hideFlags=HideFlags.HideAndDontSave,name="Trade Wind / "+name,
+                wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear
+            };
+            rt.Create();
+        }
+
+        void Draw(float t,float aspect,float dt,bool instant,bool tour)
+        {
+            Init();
+            aspect=Clamp(aspect,.3f,4);
+            int w=Clamp(skyResolution,512,3072);
+            int h=Min(3072,RoundToInt(w/aspect));w=Min(w,RoundToInt(h*aspect));
+            Target(ref page,w,h,RenderTextureFormat.ARGBHalf,"pigment");
+            Target(ref reflection,w/2,h/2,RenderTextureFormat.ARGB32,"water mirror");
+            Target(ref shadows,2048,2048,RenderTextureFormat.RFloat,"sun");
+            Target(ref veil,w/4,h/4,RenderTextureFormat.ARGBHalf,"haze",0);
+            Target(ref scratch,w/4,h/4,RenderTextureFormat.ARGBHalf,"haze scratch",0);
+
+            var play=tour?null:session;
+            var voyage=session.voyage;
+            var journey=play?.journey;
+            var stage=journey?.Stage;
+            bool inside=stage!=null,atSea=!tour && !inside;
+            var hall=inside?new Vector4(journey.Chapter+1,journey.Board.Size*3,journey.Reveal,journey.Gate):Vector4.zero;
+            V eye=flight.Eye;
+            Quaternion aim=flight.Look;
+            float lens=Clamp(flight.Lens*Max(1,1.21f/aspect),20,100);
+            if(inside) { eye=stage.Camera.Eye; aim=stage.Camera.Look; }
+            else if(atSea)session.Camera(aspect,out eye,out aim,out lens);
+            V look=aim*V.forward;
+            atmosphere.Helm=atSea;
+            var crossing=session.passage;
+            bool weaving=atSea && crossing.Active;
+            atmosphere.LightMode=weaving && lighting==LightSetting.Cycle?3:(int)lighting;
+            atmosphere.WeatherMode=(int)weather;
+            if(!inside)atmosphere.Evaluate(t,dt,look,instant);
+            if(tour)flight.Trail(t);
+            else if(atSea)
+            {
+                var sea=voyage.Weather;
+                sea.Look=Atan2(look.z,look.x);
+                atmosphere.Squall=new Vector4(sea.Storm,sea.Rain,sea.Mist,sea.Flash);
+                atmosphere.Breeze=new Vector4(voyage.Wind.x,voyage.Wind.y,sea.Gust,sea.Bolt);
+            }
+            if(!inside)world.Arrange(t,atmosphere,play);
+            var wind=inside?new Vector4(journey.Clock,0,0,journey.Chapter==1?1:0):world.Wind;
+            float half=Tan(.5f*lens*Deg2Rad);
+            var projection=inside?stage.Camera.Projection:Matrix4x4.Perspective(lens,aspect,.18f,710);
+            var vp=MakeVP(projection,eye,aim);
+            V disk=atmosphere.Disk;
+            V sun=inside?new V(-.36f,.92f,-.46f).normalized:(disk+V.up*.46f).normalized;
+            float span=inside?61:Clamp(58+.66f*eye.y,62,122);
+            V focus=inside?V.zero:eye+look*(span*.44f);
+            // Snap in the sun's local XY plane, so slow crane shots don't shimmer.
+            var lightLook=Quaternion.LookRotation(-sun);
+            V lightCoord=Quaternion.Inverse(lightLook)*focus;
+            float step=span/1024;
+            lightCoord.x=Round(lightCoord.x/step)*step;lightCoord.y=Round(lightCoord.y/step)*step;
+            V pivot=lightLook*lightCoord;
+            var lightVP=MakeVP(Matrix4x4.Ortho(-span,span,-span,span,.1f,455),pivot+sun*225,lightLook);
+            var id=Matrix4x4.identity;
+            void Common(MaterialPropertyBlock target)
+            {
+                atmosphere.Apply(target);
+                if(inside)
+                {
+                    target.SetVector("_Squall",Vector4.zero);
+                    target.SetVector("_Breeze",new Vector4(1,0,0,0));
+                    target.SetVector("_Vista",new Vector4(journey.Chapter==2?1:0,wind.w,journey.Chapter==2?0:1,0));
+                }
+                target.SetVector("_Hall",hall);
+                if(atSea)crossing.Bind(target,voyage.Position);
+                else
+                {
+                    target.SetVector("_Loom",Vector4.zero);target.SetVector("_Weft",Vector4.zero);
+                    target.SetVector("_Landfall",Vector4.zero);
+                }
+                target.SetVector("_EventWave",weaving?crossing.Wave:atSea?voyage.Rescue.Wave:new Vector4(0,0,-1,0));
+                target.SetVector("_Impact",atSea?voyage.Contact:Vector4.zero);
+                target.SetFloat("_EddyEase",atSea?voyage.Rescue.EddyEase:0);
+                target.SetFloat("_CoastRun",1);
+                target.SetFloat("_SprayFilm",atSea?voyage.Torrent:0);
+                if(atSea && !weaving)RescueScene.Bind(target,voyage.Rescue);
+                else target.SetVector("_Rescue",Vector4.zero);
+                target.SetVector("_Eye",eye);target.SetVector("_Wind",wind);
+                target.SetVector("_Right",aim*V.right*half*aspect);
+                target.SetVector("_Up",aim*V.up*half);
+                target.SetVector("_Forward",look);
+                target.SetTexture("_GrainTex",noise);
+            }
+            pass.Clear();Common(pass);
+            pass.SetVector("_Power",inside?new Vector4(.74f,1,0,.3f):world.Power);pass.SetVector("_Sun",sun);
+            pass.SetVector("_Boat",world.Vessel);pass.SetVectorArray("_Wake",tour?flight.Wake:voyage.Wake);
+            pass.SetVectorArray("_Beacons",voyage.Stamps);
+            pass.SetVector("_Pickup",new Vector4(100,atmosphere.Vista.x,atSea && voyage.Rescue.Won?1:0,atSea?1:0));
+            pass.SetVector("_Runner",Vector4.zero);
+            pass.SetVector("_Pounce",Vector4.zero);
+            pass.SetVector("_Valve",Vector4.zero);
+            pass.SetMatrix("_Film",vp);pass.SetMatrix("_LightFilm",lightVP);
+            cmd.Clear();
+            void Stamp(Mesh mesh,Matrix4x4 pose,int index)=>cmd.DrawMesh(mesh,pose,sky,0,index,pass);
+            void Solids(int index)
+            {
+                if(inside)world.RenderRoom(stage,index,pass,cmd,sky);
+                else world.RenderObjects(index,pass,cmd,sky);
+            }
+            cmd.SetRenderTarget(shadows);
+            cmd.ClearRenderTarget(true,true,SystemInfo.usesReversedZBuffer?Color.black:Color.white);
+            Solids(0);pass.SetTexture("_Shade",shadows);
+            cmd.SetRenderTarget(reflection);cmd.ClearRenderTarget(true,true,Color.clear);
+            Solids(1);pass.SetTexture("_Mirror",reflection);
+            cmd.SetRenderTarget(page);cmd.ClearRenderTarget(true,true,Color.black);
+            if(!inside)Stamp(quad,id,2);
+            Solids(3);
+            // The adaptive ocean follows the lens. Shift its dense core towards
+            // the boat in close tracking shots; the sampling stays in world space.
+            V centre=new V(eye.x,0,eye.z);V hull=new V(world.Vessel.x,0,world.Vessel.y);
+            centre=V.Lerp(centre,hull,.57f*(1-SmoothStep(0,1,InverseLerp(24,90,V.Distance(centre,hull)))));
+            Stamp(world.Sea,inside?id:Matrix4x4.Translate(centre),4);
+            if(!inside && world.Wind.y>.05f)Stamp(world.Spray,world.Wash,3);
+
+            Vector4 sunClip=vp*new Vector4(disk.x,disk.y,disk.z,0);
+            float inv=.5f/Max(.0001f,sunClip.w);
+            float u=.5f+sunClip.x*inv, v=.5f+sunClip.y*inv*(SystemInfo.graphicsUVStartsAtTop?-1:1);
+            float visible=Clamp01(Min(Min(u,1-u),Min(v,1-v))*6+.5f)*Clamp01(sunClip.w*3);
+            visible*=1-Clamp01(atmosphere.Squall.x+.69f*atmosphere.Vista.x);
+            filter.Clear();
+            Common(filter);
+            filter.SetVector("_Flare",inside?Vector4.zero:new Vector4(u,v,visible,atmosphere.Vista.x));
+            void Filter(RenderTexture input,RenderTexture output,int index,float x,float y)
+            {
+                filter.SetVector("_SampleStep",new Vector4(x,y,0,0));
+                filter.SetTexture("_Source",input);
+                cmd.SetRenderTarget(output);cmd.DrawMesh(quad,id,sky,0,index,filter);
+            }
+            Filter(page,veil,5,1f/veil.width,1f/veil.height);
+            Filter(veil,scratch,6,1.28f/veil.width,0);
+            Filter(scratch,veil,6,0,1.28f/veil.height);
+            var before=RenderTexture.active;
+            Graphics.ExecuteCommandBuffer(cmd);
+            RenderTexture.active=before;
+            uniforms.Clear();Common(uniforms);
+            if(weaving && crossing.Released && !crossed)
+                uniforms.SetFloat("_DawnFade",SmoothStep(0,1,(crossing.Finale-8.34f)/.66f));
+            bool cinematic=weaving && (crossing.InShot || crossing.TimeHere<3.3f) && !session.chart && !session.paused;
+            bool meter=atSea && !session.hideHud && !journey.Active && !cinematic;
+            uniforms.SetFloat("_Iris",journey?.Curtain??0);
+            uniforms.SetFloat("_Bars",inside?stage.Camera.Bars:cinematic?crossing.Letterbox:0);
+            uniforms.SetVector("_Vessel",world.Vessel);
+            uniforms.SetVector("_Meter",new Vector4(world.Power.x,world.Power.y,atSea?world.Power.z:0,meter?1:0));
+            uniforms.SetVectorArray("_Stamps",voyage.Stamps);
+            uniforms.SetVector("_Compass",new Vector4(voyage.Wind.x,voyage.Wind.y,
+                meter?SmoothStep(0,1,session.panel.MapOpen):0,-1));
+            uniforms.SetTexture("_Page",page);
+            uniforms.SetTexture("_Veil",veil);
+            uniforms.SetVector("_Pixel",new Vector4(1f/w,1f/h,w,h));
+            canvas.SetPropertyBlock(uniforms);
+        }
+
+        static Matrix4x4 MakeVP(Matrix4x4 proj,V eye,Quaternion look)
+        {
+            return GL.GetGPUProjectionMatrix(proj,true)*Matrix4x4.Scale(new V(1,1,-1))*Matrix4x4.TRS(eye,look,V.one).inverse;
+        }
+        static void Free(Object o)
+        {
+            if(!o)return;
+            if(Application.isPlaying)Destroy(o);else DestroyImmediate(o);
+        }
+        void OnDisable()
+        {
+            if(ownsPipeline && QualitySettings.renderPipeline==coursePipeline)QualitySettings.renderPipeline=previous;
+            ownsPipeline=false;
+            if(canvas)canvas.SetPropertyBlock(null);
+            session?.Dispose();session=null;
+            land?.Dispose();land=null;Run=null;OnLand=false;
+            Free(relief);Free(halo);relief=halo=null;
+            world?.Dispose();world=null;
+            cmd?.Release();cmd=null;
+            Free(sky);Free(noise);Free(page);Free(reflection);Free(shadows);Free(veil);Free(scratch);
+            page=reflection=shadows=veil=scratch=null;sky=null;noise=null;
+        }
+    }
+}

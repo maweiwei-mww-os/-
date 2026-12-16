@@ -1,0 +1,40 @@
+;FFMETADATA1
+title=追风号 · 潮汐之门
+artist=Trade Wind
+album=追风群岛
+comment=Unity URP • Real-time gameplay sequence • Original music: The Tide Clock
+[CHAPTER]
+TIMEBASE=1/1000
+START=0
+END=8500
+title=序曲 · 灯塔湾
+[CHAPTER]
+TIMEBASE=1/1000
+START=8500
+END=18000
+title=展开海图 · 借风启航
+[CHAPTER]
+TIMEBASE=1/1000
+START=18000
+END=42000
+title=第一章 · 日轮悬庭
+[CHAPTER]
+TIMEBASE=1/1000
+START=42000
+END=68000
+title=第二章 · 暮金水苑
+[CHAPTER]
+TIMEBASE=1/1000
+START=68000
+END=104000
+title=第三章 · 星轨天穹
+[CHAPTER]
+TIMEBASE=1/1000
+START=104000
+END=120000
+title=群岛巡航 · 五枚罗盘星
+[CHAPTER]
+TIMEBASE=1/1000
+START=120000
+END=128000
+title=尾声 · 鲸跃与夜航

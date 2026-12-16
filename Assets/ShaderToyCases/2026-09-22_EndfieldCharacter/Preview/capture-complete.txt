@@ -1,0 +1,1 @@
+Nine nonblank rendered frames and UI binding checks passed. Pipeline: CharacterPipeline

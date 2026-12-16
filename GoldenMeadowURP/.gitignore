@@ -1,0 +1,9 @@
+/Library/
+/Logs/
+/Temp/
+/Obj/
+/UserSettings/
+/*.csproj
+/*.sln
+/Preview/Frames/
+/Preview/*.log

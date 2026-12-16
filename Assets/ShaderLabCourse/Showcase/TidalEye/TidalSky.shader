@@ -1,0 +1,159 @@
+Shader "Hidden/ShaderLabCourse/TidalEye/Firmament"
+{
+    SubShader
+    {
+        Cull Off
+        HLSLINCLUDE
+        #pragma target 4.0
+        #include "TradeWind/Illustration.hlsl"
+        #include "TradeWind/Breakers.hlsl"
+        #include "TradeWind/LightVeil.hlsl"
+        ENDHLSL
+        Pass
+        {
+            Name "Sun plate"
+            ZTest LEqual ZWrite On
+            HLSLPROGRAM
+            #pragma vertex sunVert
+            #pragma fragment sunFrag
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Reflected pigment"
+            ZTest LEqual ZWrite On
+            HLSLPROGRAM
+            #pragma vertex mirrorVert
+            #pragma fragment glass
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Cumulus"
+            ZTest Always ZWrite Off
+            HLSLPROGRAM
+            #pragma vertex skyVert
+            #pragma fragment firmament
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Pigment"
+            ZTest LEqual ZWrite On
+            HLSLPROGRAM
+            #pragma vertex inkVert
+            #pragma fragment pigment
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Wind sea"
+            ZTest LEqual ZWrite On
+            HLSLPROGRAM
+            #pragma vertex waveVert
+            #pragma fragment breakers
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Occluded light shafts and highlights"
+            ZTest Always ZWrite Off
+            HLSLPROGRAM
+            #pragma vertex skyVert
+            #pragma fragment sunVeil
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Filtration"
+            ZTest Always ZWrite Off
+            HLSLPROGRAM
+            #pragma vertex skyVert
+            #pragma fragment blurVeil
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Canyon shadow"
+            ZTest LEqual ZWrite On
+            HLSLPROGRAM
+            #include "TradeWind/SunLand.hlsl"
+            #pragma vertex cragShadow
+            #pragma fragment sunFrag
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Corona"
+            ZTest Always ZWrite Off
+            HLSLPROGRAM
+            #include "TradeWind/SunLand.hlsl"
+            #pragma vertex skyVert
+            #pragma fragment dawn
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Forest surfaces"
+            ZTest LEqual ZWrite On
+            HLSLPROGRAM
+            #include "TradeWind/SunLand.hlsl"
+            #pragma vertex cragVert
+            #pragma fragment cragFrag
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Tileable mineral relief"
+            ZTest Always ZWrite Off
+            HLSLPROGRAM
+            #include "TradeWind/SunLand.hlsl"
+            #pragma vertex skyVert
+            #pragma fragment bedrock
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Moon shafts"
+            ZTest Always ZWrite Off
+            HLSLPROGRAM
+            #include "TradeWind/SunLand.hlsl"
+            #pragma vertex skyVert
+            #pragma fragment moonVeil
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Bioluminescent spores"
+            ZTest LEqual ZWrite Off Blend One One ColorMask RGB
+            HLSLPROGRAM
+            #include "TradeWind/SunLand.hlsl"
+            #pragma vertex driftVert
+            #pragma fragment driftFrag
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Board spray and litter"
+            ZTest LEqual ZWrite Off Blend SrcAlpha OneMinusSrcAlpha ColorMask RGB
+            HLSLPROGRAM
+            #include "TradeWind/SunLand.hlsl"
+            #include "TradeWind/Slipstream.hlsl"
+            #pragma vertex litterVert
+            #pragma fragment litterFrag
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Wild flight"
+            ZTest LEqual ZWrite Off Blend SrcAlpha OneMinusSrcAlpha ColorMask RGB
+            HLSLPROGRAM
+            #include "TradeWind/SunLand.hlsl"
+            #include "TradeWind/WildFlight.hlsl"
+            #pragma vertex quillVert
+            #pragma fragment quillFrag
+            ENDHLSL
+        }
+    }
+    Fallback Off
+}

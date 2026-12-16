@@ -41,3 +41,7 @@ Assets/ShaderToyCases/
 - 有一个材质或展示场景
 - README 中保留原始 ShaderToy 链接
 - 能用自己的话解释今天学到的核心技巧
+
+## 角色渲染案例
+
+- [2026-09-22 - Endfield Character](2026-09-22_EndfieldCharacter/README.md)：原创程序化角色与 URP 风格化渲染，包含脸部 SDF、头发各向异性高光、描边和 SSAO。

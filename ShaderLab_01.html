@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>01 · 从纯色到渐变 — URP ShaderLab</title>
+<style>
+:root{color-scheme:dark;--bg:#0b101a;--panel:#111a28;--line:#293548;--soft:#a4b4cb;--mint:#66e6c3;--ink:#f2f6ff;--mono:"Cascadia Code",Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.7 "Segoe UI","Microsoft YaHei",sans-serif}
+main,header{width:min(1120px,92%);margin:auto}
+header{height:72px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
+.brand,.row,nav,.tabs,.sample{display:flex;align-items:center;gap:12px}
+.brand{font:600 16px var(--mono);letter-spacing:.7px}
+.row{justify-content:space-between;flex-wrap:wrap}
+nav{gap:22px}
+a{color:var(--mint);text-decoration:none}
+a:hover{text-decoration:underline}
+nav a{font-size:14px;color:var(--soft)}
+nav a:last-child{color:var(--mint)}
+.hero{padding:34px 0 24px}
+.tag{color:var(--mint);font:600 12px var(--mono);letter-spacing:2px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(29px,4vw,43px);letter-spacing:1px;line-height:1.35;margin:8px 0}
+h2{font-size:21px}h3{font-size:16px}
+p,small{color:var(--soft)}small{font-size:13px}
+code,output,.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+code{color:#b6d8ff;overflow-wrap:anywhere}
+button,select{cursor:pointer;color:inherit;background:#1c2739;border:1px solid #344158;padding:9px 14px;border-radius:8px;font:inherit;font-size:14px}
+button:hover,select:hover{background:#2b3951}
+:focus-visible{outline:2px solid var(--mint);outline-offset:4px}
+button.primary,.tabs [aria-pressed=true]{background:var(--mint);color:#0b2825;border-color:var(--mint);font-weight:600}
+.primary:hover{filter:brightness(1.08)}
+.lab{display:grid;grid-template-columns:1fr 1fr;background:var(--panel);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.view,.editor{padding:22px 26px;min-width:0}
+.view{background-color:#101925;background-image:radial-gradient(#52627a4d 1px,transparent 1px);background-size:16px 16px;border-right:1px solid var(--line);display:flex;flex-direction:column;justify-content:space-between}
+.view b{font:600 14px var(--mono);letter-spacing:1.4px}
+.view b:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--mint);margin-right:8px}
+select{padding:6px 10px;font-size:13px}
+#plane{position:relative;width:min(78%,380px);aspect-ratio:1;margin:30px auto 44px;touch-action:none;cursor:crosshair;box-shadow:0 0 0 1px #667790,0 14px 38px #05081177;user-select:none}
+canvas{display:block;width:100%;height:100%}
+.xticks,.yticks{position:absolute;display:flex;justify-content:space-between;pointer-events:none;color:#a3b4cb;font:12px var(--mono)}
+.xticks{top:calc(100% + 12px);left:0;right:0}.yticks{right:calc(100% + 12px);top:-5px;bottom:-5px;flex-direction:column;text-align:right}
+.axis{position:absolute;color:var(--mint);font:bold 13px var(--mono);white-space:nowrap}
+.u{top:calc(100% + 11px);left:calc(100% + 12px)}.v{bottom:calc(100% + 12px);right:calc(100% + 12px)}
+#probe{position:absolute;width:17px;height:17px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #101522,0 1px 8px #0006;pointer-events:none;transform:translate(-50%,-50%)}
+#probe:after{content:"";position:absolute;inset:5px;border-radius:50%;background:white}
+#guideX,#guideY{position:absolute;pointer-events:none;opacity:.4}
+#guideX{top:0;bottom:0;border-left:1px dashed white}#guideY{left:0;right:0;border-top:1px dashed white}
+.sample{padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:#0a111d;justify-content:space-between;font-size:14px}
+#swatch{display:inline-block;width:26px;height:26px;border:1px solid #ffffff42;border-radius:6px}
+.sample>span{display:flex;gap:10px;align-items:center}
+.tabs{margin:16px 0;gap:7px;flex-wrap:wrap}
+.tabs button{flex:1;white-space:nowrap;padding:9px 6px}
+.colors{display:flex;gap:12px;margin:16px 0}
+.colors label{display:flex;gap:10px;align-items:center;flex:1;min-width:0;font:14px var(--mono);cursor:pointer}
+input[type=color]{border:none;cursor:pointer;background:none;padding:0;width:34px;height:30px}
+input[type=color]::-webkit-color-swatch{border:1px solid #ffffff50;border-radius:6px}
+.colors output{font-size:13px;color:var(--soft)}
+.source{border:1px solid var(--line);background:#090f19;border-radius:12px;margin:16px 0 12px}
+.source .row{padding:8px 15px;border-bottom:1px solid var(--line)}
+.source button{padding:3px 9px;font-size:12px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;padding:16px;color:#dce6fb;font:14px/1.8 var(--mono)}
+pre .type{color:#7bc6ff}pre .fn{color:#f4cb8e}pre .key{color:#d6a9ff}pre .uv{color:var(--mint)}
+#why{font-size:14px;min-height:48px}
+.sliders{display:grid;grid-template-columns:18px 1fr 45px;align-items:center;gap:6px 12px;margin:14px 0;color:var(--mint)}
+input[type=range]{width:100%;margin:0}
+input{accent-color:var(--mint)}
+.sliders output{text-align:right;color:var(--ink)}
+.math{border-top:1px solid var(--line);padding-top:12px;color:var(--soft);font-size:14px}
+.math output{color:var(--mint)}
+.math p{font-size:13px;margin-top:3px}
+.unit{margin:24px 0;padding:24px 26px;border:1px solid var(--line);background:var(--panel);border-radius:16px}
+.unit p{margin:8px 0}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:14px}
+.quiz{border-left:1px solid var(--line);padding-left:28px}
+.quiz code{display:block;padding:10px 12px;margin:10px 0;background:#09111e;border-radius:8px;font-size:14px}
+#answer{margin-top:14px}
+.steps{display:flex;flex-wrap:wrap;gap:8px 18px;margin:12px 0 20px;color:var(--soft);font-size:14px}
+.steps b{color:var(--mint);font:15px var(--mono)}
+.check{display:flex;gap:10px;align-items:center;cursor:pointer}
+input[type=checkbox]{width:17px;height:17px;flex:none}
+#plan{padding:18px 0 42px}
+progress{height:7px;width:100%;display:block;margin:14px 0 20px;border-radius:10px;overflow:hidden;border:none;background:#243045}
+progress::-webkit-progress-bar{background:#243045}progress::-webkit-progress-value{background:var(--mint)}
+details{border-top:1px solid var(--line)}
+summary{cursor:pointer;display:grid;grid-template-columns:52px 1fr 1fr 55px 16px;gap:14px;align-items:center;list-style:none;padding:14px 6px}
+summary::-webkit-details-marker{display:none}
+summary:after{content:"＋";color:var(--soft)}details[open] summary:after{content:"−"}
+summary:hover,details[open]{background:#111a28}
+summary b{color:var(--mint);font:15px var(--mono)}
+summary small{text-align:right}summary span:nth-child(3){font-size:14px;color:var(--soft)}
+.days{display:grid;grid-template-columns:repeat(auto-fit,minmax(218px,1fr));gap:8px 16px;padding:6px 18px 24px;font-size:14px}
+.days .check{min-height:36px}.days label:has(input:checked){color:var(--mint)}
+#storage{display:block;margin-top:14px}
+@media(max-width:900px){.lab,.split{grid-template-columns:1fr}.view{border-right:0;border-bottom:1px solid var(--line)}.quiz{border-left:0;border-top:1px solid var(--line);padding:20px 0 0}.colors{justify-content:space-between}.split{gap:14px}.unit{padding:20px}.sample{flex-wrap:wrap}}
+@media(max-width:570px){.view,.editor,.unit{padding:16px}header{height:60px}.brand{font-size:13px}nav{gap:12px}nav a{font-size:13px}.hero{padding:24px 0 18px}.hero p{font-size:14px}summary{grid-template-columns:36px 1fr 40px 16px;gap:8px}summary span:nth-child(3){grid-row:2;grid-column:2/5}.sample{font-size:12px;gap:6px;padding:8px}.sample>span,.colors label{gap:5px}.colors output{font-size:11px}.tabs button{font-size:13px}.view b{font-size:12px}pre{font-size:12px;padding:12px}.xticks,.yticks{font-size:10px}}
+@media(max-width:370px){.view>.row{gap:6px}.view b{letter-spacing:.3px;font-size:11px}.view select{font-size:12px;padding:6px}.axis{font-size:11px}.sample{font-size:11px}}
+</style>
+</head>
+<body>
+<header>
+ <div class="brand"><svg width="29" height="29" viewBox="0 0 32 32" fill="none" stroke="#66e6c3" stroke-width="1.9" aria-hidden="true"><path d="M16 2 29 9 16 16 3 9Z" fill="#66e6c3" fill-opacity=".25"/><path d="m3 15 13 7 13-7M3 21l13 7 13-7"/></svg>URP / ShaderLab</div>
+ <nav><a href="#practice">动手练习</a><a href="#plan">16 周课程 ↓</a></nav>
+</header>
+<main>
+ <section class="hero">
+  <div class="tag">WEEK 01　 /　 LESSON 01　 ·　 60 MIN</div>
+  <h1>从纯色到渐变</h1>
+  <p>同一个 Quad、同一份材质，为什么左右两边的颜色可以不同？拖动取样点，看 UV 如何变成颜色。</p>
+ </section>
+ <section class="lab" id="lab" aria-label="UV 交互实验">
+  <div class="view">
+   <div class="row"><b>QUAD　 /　 UV</b><select id="space" aria-label="模拟工程颜色空间"><option value="gamma">Gamma 色彩空间</option><option value="linear">Linear 色彩空间</option></select></div>
+   <div id="plane" tabindex="0" aria-label="在方形内拖动或使用方向键调整 UV，按 Home 回到中心">
+    <canvas width="768" height="768" id="quad">请使用支持 Canvas 的浏览器打开。</canvas>
+    <div id="guideX"></div><div id="guideY"></div><div id="probe"></div>
+    <div class="xticks"><span>0</span><span>0.25</span><span>0.5</span><span>0.75</span><span>1</span></div>
+    <div class="yticks"><span>1</span><span>0.75</span><span>0.5</span><span>0.25</span><span>0</span></div>
+    <span class="axis u">U →</span><span class="axis v">V ↑</span>
+   </div>
+   <div class="sample"><span><i id="swatch"></i><output id="hex"></output></span><output id="rgb"></output></div>
+  </div>
+  <div class="editor">
+   <div class="row"><h2>片元实验</h2><button id="reset">复位</button></div>
+   <div class="tabs" aria-label="切换片元函数">
+    <button data-mode="solid">纯红</button><button data-mode="u" aria-pressed="true">U 渐变</button><button data-mode="v">V 渐变</button><button data-mode="mix">自由配色</button>
+   </div>
+   <div class="colors">
+    <label><input type="color" id="a" aria-label="起始颜色 A"> A <output id="ca"></output></label>
+    <label><input type="color" id="b" aria-label="终点颜色 B"> B <output id="cb"></output></label>
+   </div>
+   <div class="source"><div class="row"><small class="mono">HLSL　 /　 frag</small><button id="copy">复制函数</button></div><pre id="frag"></pre></div>
+   <p id="why"></p>
+   <div class="sliders">
+    <label for="u">U</label><input type="range" id="u" min="0" max="1" step=".01" value=".5"><output id="ou"></output>
+    <label for="v">V</label><input type="range" id="v" min="0" max="1" step=".01" value=".5"><output id="ov"></output>
+   </div>
+   <div class="math" id="math"></div>
+  </div>
+ </section>
+ <section class="unit" id="practice">
+  <div class="row"><h2>回到 Unity</h2><a href="Assets/ShaderLabCourse/Week01/Lesson01/Lesson01_UVGradient.shader" download>下载完整 Shader ↓</a></div>
+  <div class="steps"><span><b>05′</b> 回顾 C# 颜色</span><span><b>10′</b> 理解 UV</span><span><b>30′</b> 编写 Shader</span><span><b>10′</b> 独立改造</span><span><b>05′</b> 讲给自己听</span></div>
+  <div class="split">
+   <div>
+    <h3>让每个片元自己算颜色</h3>
+    <p>打开 <code>Assets/ShaderLabCourse/Week01/Lesson01/Lesson01_UVGradient.unity</code>。在同目录的 Shader 中找到 <code>frag</code>，先试纯红，再试 U 渐变。</p>
+    <p>顶点携带 UV，光栅化时在三角形内部插值。<code>float4</code> 输出的四个分量依次为 R、G、B、A。这里 A 为 1。</p>
+    <p>把 <code>IN.uv.x</code> 改成 <code>IN.uv.y</code>，预测方向。再试 <code>1.0 - IN.uv.x</code>，观察左右两端。</p>
+    <small>网页只模拟片元计算。想在 Unity 复现配色，请给材质的 _ColorA 和 _ColorB 填入相同色值，并选择与工程一致的色彩空间。</small>
+   </div>
+   <div class="quiz">
+    <h3>课堂提问</h3>
+    <p>先预测 Quad 左边、中心和右边的颜色。上下移动时会变吗？</p>
+    <code>return float4(0, IN.uv.x, 0, 1);</code>
+    <button id="reveal" aria-expanded="false" aria-controls="answer">我想好了，验证预测</button>
+    <div id="answer" hidden>
+     <p>绿色分量 G 直接取 U。左侧为黑色，中心为 (0, 0.5, 0)，右侧为纯绿。V 没参与计算，沿竖直方向颜色保持不变。</p>
+     <button id="green">在上方预览这个函数 ↑</button>
+    </div>
+   </div>
+  </div>
+  <div style="margin-top:22px"><label class="check"><input type="checkbox" id="done">我能独立写出渐变，并解释每个片元的颜色从哪里来</label></div>
+ </section>
+ <section id="plan">
+  <div class="row"><h2>16 周学习路线</h2><output id="progressText"></output></div>
+  <progress id="progress" max="112" value="0" aria-label="学习进度"></progress>
+  <div id="weeks"></div>
+  <small id="storage">展开每周查看每天的练习。学习记录保存在当前浏览器，建议始终从同一路径打开本页。</small>
+ </section>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const ctx = $('quad').getContext('2d');
+const presets = {
+ solid:['#ff0000','#ff0000','所有片元返回相同的常量。移动取样点，观察 UV 改变时 RGB 是否改变。'],
+ u:['#000000','#ff0000','用 U 控制两色权重。试着只改变 V，观察输出。'],
+ v:['#000000','#ff0000','换成 V 后，底边取颜色 A，顶边取颜色 B。改变 U 不再影响结果。'],
+ mix:['#5334e5','#28efd2','点击色块更换颜色。这里依然沿 U 插值，每个颜色分量分别参与计算。'],
+ green:['#000000','#00ff00','G 直接取 U。上下拖动取样点，验证颜色是否保持不变。']
+};
+let mode='u',axis='u';
+const decode = x => x<=.04045 ? x/12.92 : Math.pow((x+.055)/1.055,2.4);
+const encode = x => x<=.0031308 ? 12.92*x : 1.055*Math.pow(x,1/2.4)-.055;
+const identity=x=>x;
+let A,B,toDisplay;
+const readColor = id => $(id).value.slice(1).match(/../g).map(c=>parseInt(c,16)/255);
+const lerp = t=>A.map((a,i)=>a*(1-t)+B[i]*t);
+const display = rgb=>rgb.map(x=>Math.round(255*toDisplay(x)));
+const fmt=x=>x.toFixed(2);
+function sample(){
+ const u=+$('u').value,v=+$('v').value,t=axis==='u'?u:v;
+ const rgb=lerp(t), hex='#'+display(rgb).map(x=>x.toString(16).padStart(2,'0')).join('').toUpperCase();
+ $('ou').textContent=fmt(u); $('ov').textContent=fmt(v);
+ $('probe').style.left=$('guideX').style.left=100*u+'%';
+ $('probe').style.top=$('guideY').style.top=100*(1-v)+'%';
+ $('rgb').textContent='RGB ('+rgb.map(fmt).join(', ')+')';
+ $('hex').textContent=hex; $('swatch').style.background=hex;
+ $('math').innerHTML=mode==='solid'?'常量输出　<output>RGBA (1, 0, 0, 1)</output>':mode==='green'?'G = U = <output>'+fmt(u)+'</output>': 't = '+axis.toUpperCase()+' = <output>'+fmt(t)+'</output>　 ·　 A × '+fmt(1-t)+' + B × '+fmt(t);
+ $('math').innerHTML+='<p>'+($('space').value==='linear'?'RGB 为线性值。显示时转成 sRGB，0.5 对应约 188 / 255。':'左侧色号是显示值，RGB 是片元输出。0.5 对应约 128 / 255。')+'</p>';
+}
+function draw(){
+ const linear=$('space').value==='linear';
+ A=readColor('a').map(linear?decode:identity);B=readColor('b').map(linear?decode:identity);
+ toDisplay=linear?encode:identity;
+ const n=ctx.canvas.width;
+ for(let i=0;i<n;i++){
+  ctx.fillStyle='rgb('+display(lerp(i/(n-1))).join(',')+')';
+  if(axis==='u')ctx.fillRect(i,0,1,n); else ctx.fillRect(0,n-1-i,n,1);
+ }
+ $('ca').textContent=$('a').value.toUpperCase();$('cb').textContent=$('b').value.toUpperCase();
+ document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
+ const uv='IN.uv.'+(axis==='u'?'x':'y');
+ const body=mode==='solid'?'return float4(1, 0, 0, 1);':mode==='green'?'return float4(0, IN.uv.x, 0, 1);':'float t = '+uv+';\n    return lerp(_ColorA, _ColorB, t);';
+ const code='float4 frag(Varyings IN) : SV_Target\n{\n    '+body+'\n}';
+ $('frag').innerHTML=code.replace(/\b(float4?|Varyings|SV_Target|frag|lerp|return|IN\.uv\.[xy])\b/g,word=>'<span class="'+(word==='return'?'key':word.startsWith('IN.')?'uv':['lerp','frag'].includes(word)?'fn':'type')+'">'+word+'</span>');
+ $('why').textContent=mode==='mix'&&axis==='v'?'保持 V 方向，点击色块为上下两端配色。':presets[mode][2];
+ sample();
+}
+function choose(next){
+ mode=next;axis=mode==='v'?'v':'u';
+ $('a').value=presets[mode][0];$('b').value=presets[mode][1];draw();
+}
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>choose(b.dataset.mode));
+for(const id of ['a','b'])$(id).oninput=()=>{mode='mix';draw()};
+$('space').onchange=draw;
+$('reset').onclick=()=>{$('u').value=$('v').value=.5;$('space').value='gamma';choose('u')};
+for(const id of ['u','v'])$(id).oninput=sample;
+function point(e){
+ const rect=$('plane').getBoundingClientRect();
+ $('u').value=(e.clientX-rect.left)/rect.width;
+ $('v').value=1-(e.clientY-rect.top)/rect.height;sample();
+}
+$('plane').onpointerdown=e=>{$('plane').setPointerCapture(e.pointerId);point(e)};
+$('plane').onpointermove=e=>{if($('plane').hasPointerCapture(e.pointerId))point(e)};
+$('plane').onkeydown=e=>{
+ if(e.key==='Home')$('u').value=$('v').value=.5;
+ else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){
+  const control=$(e.key==='ArrowLeft'||e.key==='ArrowRight'?'u':'v');
+  control.value=+control.value+(['ArrowUp','ArrowRight'].includes(e.key)?1:-1)*(e.shiftKey ? .1 : .01);
+ }else return;
+ e.preventDefault();sample();
+};
+$('copy').onclick=async()=>{
+ try{await navigator.clipboard.writeText($('frag').textContent);$('copy').textContent='已复制'}
+ catch{const range=document.createRange();range.selectNodeContents($('frag'));const s=getSelection();s.removeAllRanges();s.addRange(range);$('copy').textContent='按 Ctrl+C 复制'}
+ setTimeout(()=>$('copy').textContent='复制函数',2000);
+};
+$('reveal').onclick=()=>{
+ $('answer').hidden=!$('answer').hidden;$('reveal').setAttribute('aria-expanded',String(!$('answer').hidden));
+ $('reveal').textContent=$('answer').hidden?'我想好了，验证预测':'收起解析';
+};
+$('green').onclick=()=>{choose('green');$('lab').scrollIntoView({block:'start'})};
+choose('u');
+
+// 每周沿用上一周的材质或场景，逐日扩展。
+const course=[
+ ['ShaderLab 与 UV','状态条材质','从纯色到渐变|顶点与片元|可调材质颜色|UV 分区|血条填充|分段与边框|组合玩家血条'],
+ ['纹理与采样','装备换色','采样装备图|缩放与平移|重复与钳制|拆分 RGB 通道|区域遮罩|双色染色|装备品质条'],
+ ['向量与时间','武器流光','时间驱动 UV|向量方向|长度与归一化|距离场光点|平滑光带|正弦脉冲|装备流光'],
+ ['旋转与角度','技能冷却','坐标居中|旋转 UV|圆形图标|极坐标|扇形裁切|冷却倒计时|组合技能栏'],
+ ['混合与深度','技能特效','Alpha 混合|叠加发光|剔除与双面|深度测试|深度写入|透明排序|技能预警圈'],
+ ['噪声与扭曲','溶解与水波','噪声采样|溶解阈值|燃烧边缘|方向溶解|流动噪声|水波扭曲|角色传送特效'],
+ ['坐标空间与矩阵','风中旗帜','模型空间|世界空间|观察空间|裁剪空间|变换矩阵|顶点偏移|固定旗根的风动'],
+ ['法线与点积','角色光照','观察法线|法线变换|主光方向|Lambert 漫反射|半兰伯特|Blinn–Phong 高光|角色展示台'],
+ ['阴影与切线空间','岩石材质','接收阴影|投射阴影|偏移与痤疮|切线基|法线贴图|细节叠加|岩石地形'],
+ ['PBR 与菲涅耳','金属装备','能量守恒|金属度|粗糙度|菲涅耳反射|环境反射|对比材质球|装备材质升级'],
+ ['NPR 风格化','卡通角色','明暗分层|色阶贴图|阴影染色|风格化高光|边缘光|外扩描边|卡通角色组合'],
+ ['屏幕空间与深度','湖水与岸线','屏幕 UV|深度线性化|深度描边|采样场景颜色|水深渐变|近岸泡沫|风格化湖面'],
+ ['URP 渲染流程','自定义后处理','帧调试器|渲染事件|Renderer Feature|自定义渲染 Pass|RTHandle|全屏调色|受击闪屏'],
+ ['世界空间遮罩','SLG 战争迷雾','地图坐标映射|可见性纹理|视野合并|探索记忆|边界羽化|动态更新|迷雾与地形融合'],
+ ['GPU 成本与优化','真机性能对照','建立性能基线|过度绘制|带宽与分辨率|精度选择|变体控制|SRP Batcher|真机复测'],
+ ['综合实战','风格化战场','整合地形与水面|角色和装备|技能与血条|接入战争迷雾|画质分档|定位并优化瓶颈|录制与技术复盘']
+];
+const key='urp-shaderlab-course-v1';
+let completed=new Set();
+function storageWarning(){$('storage').textContent='当前浏览器未允许本地存储，勾选记录只在本次打开期间有效。'}
+try{
+ const stored=JSON.parse(localStorage.getItem(key)||'[]');
+ completed=new Set(stored.filter(n=>Number.isInteger(n)&&n>=0&&n<112));
+}catch{storageWarning()}
+const pad=x=>String(x).padStart(2,'0');
+course.forEach(([theme,effect,days],w)=>{
+ const item=document.createElement('details');
+ item.open=w===0;
+ item.innerHTML='<summary><b>W'+pad(w+1)+'</b><span>'+theme+'</span><span>'+effect+'</span><small id="count'+w+'"></small></summary><div class="days"></div>';
+ days.split('|').forEach((name,d)=>{
+  const label=document.createElement('label');label.className='check';
+  label.innerHTML='<input type="checkbox" data-day="'+(7*w+d)+'"><small class="mono">D'+(d+1)+'</small>'+name;
+  item.lastElementChild.appendChild(label);
+ });
+ $('weeks').appendChild(item);
+});
+function sync(){
+ $('done').checked=completed.has(0);
+ $('progress').value=completed.size;$('progressText').textContent=completed.size+' / 112 天';
+ const counts=Array(16).fill(0);
+ document.querySelectorAll('[data-day]').forEach(el=>{
+  const n=+el.dataset.day;el.checked=completed.has(n);if(el.checked)counts[Math.floor(n/7)]++;
+ });
+ counts.forEach((n,w)=>$('count'+w).textContent=n+' / 7');
+}
+function record(n,on){
+ if(on)completed.add(n);else completed.delete(n);
+ try{localStorage.setItem(key,JSON.stringify([...completed]))}catch{storageWarning()}
+ sync();
+}
+$('done').onchange=e=>record(0,e.target.checked);
+$('weeks').onchange=e=>{if(e.target.hasAttribute('data-day'))record(+e.target.dataset.day,e.target.checked)};
+sync();
+</script>
+</body>
+</html>

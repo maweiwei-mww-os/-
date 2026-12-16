@@ -1,0 +1,6 @@
+{
+  "name": "AssetChecks.Editor",
+  "includePlatforms": ["Editor"],
+  "references": [],
+  "autoReferenced": true
+}
