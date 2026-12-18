@@ -24,6 +24,7 @@ Shader "ShaderLabCourse/Showcase/Tidal Eye"
             float4 _Wind, _Pixel;
             float4 _Rush;
             float4 _Squall, _Breeze;
+            float4 _Dive;
             float3 _Eye, _Right, _Up, _Forward;
             sampler2D _Veil;
             float4 _Vista;
@@ -143,7 +144,7 @@ Shader "ShaderLabCourse/Showcase/Tidal Eye"
             {
                 float2 uv=i.uv;
                 [branch] if(_Rush.x>.5)return grovePrint(uv);
-                float wet=saturate(max(_SprayFilm,.8*_Squall.y*_Squall.x));
+                float wet=saturate(max(_SprayFilm,.8*_Squall.y*_Squall.x))*(1.-_Dive.y);
                 float3 bead=0;
                 if(wet>.07)
                 {
@@ -167,9 +168,10 @@ Shader "ShaderLabCourse/Showcase/Tidal Eye"
                 float edge=smoothstep(.015,.078,depth)*(.09+.91*proximity);
                 float contour=smoothstep(.225,.695,dark(strength.rgb))*proximity;
                 edge=max(edge,(.69-.54*water)*contour);
+                edge*=lerp(1.,.52*(1.-smoothstep(3.7,12.,abs(m.a))),_Dive.y);
                 float3 key=lerp(float3(.044,.058,.155),float3(.23,.112,.167),_Wind.w*.48);
                 float tone=dark(c);
-                c=printScreen(c,key,xy,tone,.22-.085*water);
+                c=printScreen(c,key,xy,tone,(.22-.085*water)*(1.-.61*_Dive.y));
                 c=lerp(c,lerp(key,c,.084),saturate(edge)*.85);
                 c+=_Patina*((rnd(floor(xy))-.5)*.089+(tooth-.5)*.041)*.5;
                 float2 corner=uv-.5;
@@ -185,11 +187,11 @@ Shader "ShaderLabCourse/Showcase/Tidal Eye"
                 // Gentle film shoulder and cool bounced skylight.
                 c+=float3(.003,.016,.019)*(1.-smoothstep(.0,.5,tone));
                 c=lerp(c,c*c*(3.-2.*c),.086);
-                if(_Squall.y>.002 && _Hall.x<.5)c=rainPass(c,uv,abs(m.a));
+                if(_Squall.y>.002 && _Hall.x<.5 && _Dive.y<1.)c=lerp(rainPass(c,uv,abs(m.a)),c,_Dive.y);
                 // Ink the chart after atmospheric colour so bearings stay
                 // readable through fog and lightning. The iris covers both.
                 c+=bead.z*float3(.32,.38,.39);
-                if(_Hall.x<.5)c=instruments(c,i.uv);
+                if(_Hall.x<.5 && (_Dive.y<.5 || _Compass.z>.01))c=instruments(c,i.uv);
                 if(_Bars>.001)c*=smoothstep(.062*_Bars-.002,.062*_Bars+.001,min(uv.y,1.-uv.y));
                 if(_Iris>.001)
                 {

@@ -154,6 +154,60 @@ Shader "Hidden/ShaderLabCourse/TidalEye/Firmament"
             #pragma fragment quillFrag
             ENDHLSL
         }
+        Pass
+        {
+            Name "Living reef"
+            ZTest LEqual ZWrite On
+            HLSLPROGRAM
+            #include "TradeWind/ReefLight.hlsl"
+            #pragma vertex reefVert
+            #pragma fragment reefFrag
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Schools"
+            ZTest LEqual ZWrite On
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma multi_compile_instancing
+            #pragma instancing_options procedural:setupReefInstance
+            #define REEF_FISH_PASS
+            #include "TradeWind/ReefLight.hlsl"
+            #pragma vertex fishVert
+            #pragma fragment reefFrag
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Water column"
+            ZTest Always ZWrite Off
+            HLSLPROGRAM
+            #include "TradeWind/ReefLight.hlsl"
+            #pragma vertex skyVert
+            #pragma fragment waterColumn
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Suspension"
+            ZTest LEqual ZWrite Off Blend SrcAlpha OneMinusSrcAlpha ColorMask RGB
+            HLSLPROGRAM
+            #include "TradeWind/ReefLight.hlsl"
+            #pragma vertex moteVert
+            #pragma fragment moteFrag
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Reef shadow"
+            ZTest LEqual ZWrite On
+            HLSLPROGRAM
+            #include "TradeWind/ReefLight.hlsl"
+            #pragma vertex reefSun
+            #pragma fragment sunFrag
+            ENDHLSL
+        }
     }
     Fallback Off
 }

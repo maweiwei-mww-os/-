@@ -9,7 +9,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
     {
         public Vector4 Squall, Breeze, Vista, Disk;
         public int LightMode,WeatherMode;
-        public bool Helm;
+        public bool Helm, MorningStart;
         float bearing;
         Vector3 climate;
         Vector2 hour;
@@ -18,7 +18,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
 
         public void Evaluate(float t,float dt,Vector3 facing,bool instant)
         {
-            float u=Repeat(Helm?86+t*.48f:t,120);
+            float u=Repeat(Helm?(MorningStart?4:86)+t*.48f:t,120);
             Vector2 light=new Vector2(.17f+.83f*Ease(32,57,u)-Ease(67,83,u)+.17f*Ease(106,120,u),
                 Ease(69,87,u)-Ease(101,118,u));
             if(LightMode==1)light=Vector2.zero;

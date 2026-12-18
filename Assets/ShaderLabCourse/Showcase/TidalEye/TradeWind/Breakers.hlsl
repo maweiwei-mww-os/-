@@ -3,6 +3,14 @@
 
 float4 _Wake[16];
 float4 _Beacons[5];
+float4 _Dive, _FlowMap;
+sampler2D _Below, _FlowBed;
+float4 reefFlow(float2 p)
+{
+    float2 uv=p*_FlowMap.zw+_FlowMap.xy;
+    float2 margin=min(uv,1.-uv);
+    return tex2Dlod(_FlowBed,float4(saturate(uv),0,0))*saturate(min(margin.x,margin.y)*23.);
+}
 
 // This derivative and SeaSwell.EddyHeight must locate the same funnel.
 float3 eddyProfile(float2 offset)
@@ -347,6 +355,24 @@ float4 breakers(Stroke i):SV_Target
         slope+=.57*pool*(chop.xz+swell.xy*.33);
     }
     float3 n=normalize(float3(-slope.x,1.,-slope.y));
+    if(_Dive.x>.5 && dot(i.n,v)<0. && _Eye.y<2.3)
+    {
+        // Snell window and the much darker field of total internal reflection.
+        float2 uv=filmUV(mul(_Film,float4(i.p,1.)));
+        float3 ns=normalize(lerp(i.n,n,.53));
+        float cosine=saturate(dot(ns,-v));
+        float window=smoothstep(.635,.725,cosine);
+        float3 sky=tex2Dlod(_Below,float4(saturate(uv+.047*float2(ns.x,-ns.z)),0,0)).rgb;
+        float sheet=smoothstep(.12,.41,chop.w+.43*ripple.x+.09*m);
+        float filament=exp2(-abs(chop.z+.43*ripple.z+.16*lace.x)*32.);
+        float3 ceiling=lerp(float3(.009,.123,.224),float3(.133,.725,.746),saturate(.4+chop.x*.76+.33*sheet+.21*swell.y));
+        ceiling+=float3(.43,.81,.703)*filament*(.18+.51*sheet);
+        float glow=pow(saturate(dot(-v,normalize(float3(_Sun.x*.57,.91,_Sun.z*.57)))),27.);
+        float3 incoming=lerp(sky,float3(.51,.907,.964),.58)+glow*float3(.81,.72,.56);
+        float3 skylight=lerp(ceiling,incoming,window*.9)+sheet*float3(.085,.241,.207)*cosine;
+        skylight*=lerp(1.,float3(.14,.32,.48),night)*lerp(1.,.49,storm);
+        return float4(skylight,-distanceToEye);
+    }
     float3 ray=reflect(-v,n);
     float3 sunRay=_Disk.xyz;
     float ndv=saturate(dot(n,v));
@@ -387,6 +413,25 @@ float4 breakers(Stroke i):SV_Target
     body*=1.-.42*shade;
     body*=1.-.64*trace;
     body+=float3(.028,.113,.18)*_Squall.w;
+    [branch] if(_Dive.x>.5 && distanceToEye<76.)
+    {
+        float2 uv=filmUV(mul(_Film,float4(i.p,1.)));
+        float2 bend=float2(dot(n-float3(0,1,0),_Right),dot(n-float3(0,1,0),_Up));
+        float2 sampleUV=uv+bend*(.048+.028*fine);
+        float4 bed=tex2Dlod(_Below,float4(saturate(sampleUV),0,0));
+        // Reject offsets which bent over the hull, a jetty or the sky.
+        if(bed.a<distanceToEye+.24 || bed.a>120.)
+            bed=tex2Dlod(_Below,float4(uv,0,0));
+        float pathLength=max(0.,bed.a-distanceToEye);
+        float visibility=smoothstep(.04,.61,pathLength)*(1.-smoothstep(10.,32.,pathLength));
+        visibility*=smoothstep(.045,.51,ndv)*(1.-smoothstep(42.,76.,distanceToEye));
+        float4 current=reefFlow(p);
+        float3 clarity=exp2(-pathLength*float3(.158,.055,.083))*(.91-.53*storm);
+        float3 through=lerp(body,bed.rgb,clarity);
+        float3 silt=lerp(float3(.62,.596,.37),float3(.18,.31,.35),night);
+        through=lerp(through,silt,current.b*.67);
+        body=lerp(body,through,visibility);
+    }
 
     // Dielectric Fresnel (air to water, n=1.333). This illustration pass
     // uses display colours, so mix approximate radiances and convert back.

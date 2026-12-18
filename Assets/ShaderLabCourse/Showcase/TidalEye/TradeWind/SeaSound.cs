@@ -180,7 +180,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
             else if(run.Cue>=2) Cue(run.Cue==5?7:run.Cue==4?4:run.Cue==3?6:2);
         }
 
-        public void Mix(float dt,bool audible,float storm,float rain,float speed,float flash)
+        public void Mix(float dt,bool audible,float storm,float rain,float speed,float flash,float wet=0)
         {
             if(disposed || !bus) return;
             SetPlaying(audible);
@@ -195,11 +195,11 @@ namespace ShaderLabCourse.Showcase.TradeWind
             float ease=1-Exp(-dt*4);
             float wash=(.039f+.078f*sail+.048f*storm)*(1+.26f*tide);
             float rush=(.018f+.109f*storm+.022f*sail)*(1+.27f*gust);
-            swell.volume=Lerp(swell.volume,wash,ease);
-            wind.volume=Lerp(wind.volume,rush,ease);
-            rainfall.volume=Lerp(rainfall.volume,.112f*rain*(1+.12f*gust),ease);
-            swell.pitch=.78f+.3f*sail+.085f*tide;
-            wind.pitch=.69f+.38f*storm+.109f*gust;
+            swell.volume=Lerp(swell.volume,Lerp(wash,.078f+.041f*sail,wet),ease);
+            wind.volume=Lerp(wind.volume,rush*(1-.86f*wet),ease);
+            rainfall.volume=Lerp(rainfall.volume,.112f*rain*(1+.12f*gust)*(1-wet),ease);
+            swell.pitch=Lerp(.78f+.3f*sail+.085f*tide,.31f+.05f*tide,wet);
+            wind.pitch=Lerp(.69f+.38f*storm+.109f*gust,.34f,wet);
             thunderLock=Max(0,thunderLock-dt);
             if(strike && thunderLock<=0)
             {

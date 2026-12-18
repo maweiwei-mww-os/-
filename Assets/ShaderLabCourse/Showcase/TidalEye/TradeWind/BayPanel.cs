@@ -9,7 +9,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
         static readonly string[] BayKeys={"回车","W   S","A   D","空格","E","拖动","C   F","T   Y","P   H","K","F9","R"};
         static readonly string[] BayActions={"进入箱庭","扬帆与收帆","左右掌舵","借风冲刺","回声与平流","环绕取景","镜头与回正","光照与天气","暂停与隐藏","声音开关","观景或回船","回到码头"};
 
-        public void DrawBay(Voyage v,bool paused,bool chart,bool hidden,TideScore score,TideJourney journey,StarPassage route)
+        public void DrawBay(Voyage v,bool paused,bool chart,bool hidden,TideScore score,TideJourney journey,StarPassage route,bool diving=false)
         {
             if(hidden && !paused)return;
             scale=TideOverlay.Scale;
@@ -30,6 +30,10 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 MedalButton(TideAction.Resume,"继 续   P",true);
             }
             else if(chart)BayMap(journey,route);
+            else if(diving && !route.InShot)
+            {
+                Caption("V  上浮    拖动  环视    滚轮  深度    W S  控帆    A D  转舵    E  回声    T  昼夜    H  隐藏",height-48);
+            }
             else if(route.Active)LoomPanel(v,route);
             else Helm(v,journey,route);
             if(score.Notice>0)Caption(muted?"声音已关闭":"声音已开启",69,true);
@@ -149,12 +153,12 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 Rule(width*.5f,height-75,286);
             }
             else MedalButton(TideAction.Ping,bell,r.Cool<=0);
-            string tip=!v.Departed?"W  扬帆    A D  掌舵    S  收帆    M  海图    T  昼夜    F9  观景":
+            string tip=!v.Departed?"W  扬帆    A D  掌舵    S  收帆    V  下潜    M  海图    T  昼夜    F9  观景":
                 v.Impact>0?"靠岸了，转舵后扬帆":v.Torrent>.06f?"落水推开了船头，朝水流外侧掌舵":
                 v.AtEdge?"前方是外海，转舵返航":r.TooFar?"按 S 收帆，等等幼鲸":
                 escort?"避开涡心，护送幼鲸进入灯塔旁的金色水域":
                 !r.Located?"按 E 寻找幼鲸    ·    M 海图":r.Won?"T  切换光照     Y  天气     H  隐藏界面":"跟着蓝光靠近幼鲸    ·    空格借风";
-            if(route.Seeking)tip="A D 掌舵    S 收帆    E 引鲸    M 选章    F9 观景";
+            if(route.Seeking)tip="A D 掌舵    S 收帆    V 下潜    E 引鲸    M 选章    F9 观景";
             tip+="    B 逐日裂谷";
             Text(width*.5f,height-25,tip,18,Cream);
             if(!route.Seeking && r.NoticeLeft>0)Caption(r.Notice,66,true);

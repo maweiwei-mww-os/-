@@ -29,6 +29,8 @@ namespace ShaderLabCourse.Showcase
         Material sky;
         Mesh quad;
         RenderTexture page,reflection,shadows,veil,scratch;
+        RenderTexture waterColour;
+        ReefWorld reef;
         MaterialPropertyBlock uniforms,pass,filter;
         MeshRenderer canvas;
         Texture2D noise;
@@ -97,7 +99,7 @@ namespace ShaderLabCourse.Showcase
             var puzzle=session.journey;
             if(puzzle.Active)session.panel.Draw(session.voyage,false,false,false,puzzle,session.score);
             else if(puzzle.Curtain<=.12f)
-                session.panel.DrawBay(session.voyage,session.paused,session.chart,session.hideHud,session.score,puzzle,session.passage);
+                session.panel.DrawBay(session.voyage,session.paused,session.chart,session.hideHud,session.score,puzzle,session.passage,session.reef.Engaged);
         }
 
         internal void SwitchCamera()
@@ -194,6 +196,7 @@ namespace ShaderLabCourse.Showcase
             else if(atSea)session.Camera(aspect,out eye,out aim,out lens);
             V look=aim*V.forward;
             atmosphere.Helm=atSea;
+            atmosphere.MorningStart=session.reef.MorningStart;
             var crossing=session.passage;
             bool weaving=atSea && crossing.Active;
             atmosphere.LightMode=weaving && lighting==LightSetting.Cycle?3:(int)lighting;
@@ -210,7 +213,15 @@ namespace ShaderLabCourse.Showcase
             if(!inside)world.Arrange(t,atmosphere,play);
             var wind=inside?new Vector4(journey.Clock,0,0,journey.Chapter==1?1:0):world.Wind;
             float half=Tan(.5f*lens*Deg2Rad);
-            var projection=inside?stage.Camera.Projection:Matrix4x4.Perspective(lens,aspect,.18f,710);
+            bool reefVisible=atSea && !crossing.InShot && eye.y<63;
+            float wet=reefVisible?session.reef.Wet:0;
+            if(reefVisible)
+            {
+                if(reef==null)reef=new ReefWorld();
+                reef.Step(world.Vessel,wind,atmosphere.Squall,eye);
+                Target(ref waterColour,w,h,RenderTextureFormat.ARGBHalf,"lagoon transmission",0);
+            }
+            var projection=inside?stage.Camera.Projection:Matrix4x4.Perspective(lens,aspect,reefVisible && eye.y<1.9f?.043f:.18f,710);
             var vp=MakeVP(projection,eye,aim);
             V disk=atmosphere.Disk;
             V sun=inside?new V(-.36f,.92f,-.46f).normalized:(disk+V.up*.46f).normalized;
@@ -234,6 +245,12 @@ namespace ShaderLabCourse.Showcase
                     target.SetVector("_Vista",new Vector4(journey.Chapter==2?1:0,wind.w,journey.Chapter==2?0:1,0));
                 }
                 target.SetVector("_Hall",hall);
+                target.SetVector("_Dive",new Vector4(reefVisible?1:0,wet,1f/w,1f/h));
+                if(reefVisible)
+                {
+                    target.SetTexture("_FlowBed",reef.Current);
+                    target.SetVector("_FlowMap",reef.Map);
+                }
                 if(atSea)crossing.Bind(target,voyage.Position);
                 else
                 {
@@ -271,18 +288,29 @@ namespace ShaderLabCourse.Showcase
             }
             cmd.SetRenderTarget(shadows);
             cmd.ClearRenderTarget(true,true,SystemInfo.usesReversedZBuffer?Color.black:Color.white);
-            Solids(0);pass.SetTexture("_Shade",shadows);
+            Solids(0);
+            if(reefVisible && eye.y<10)reef.Garden(cmd,sky,pass,eye,look,19);
+            pass.SetTexture("_Shade",shadows);
             cmd.SetRenderTarget(reflection);cmd.ClearRenderTarget(true,true,Color.clear);
             Solids(1);pass.SetTexture("_Mirror",reflection);
             cmd.SetRenderTarget(page);cmd.ClearRenderTarget(true,true,Color.black);
             if(!inside)Stamp(quad,id,2);
             Solids(3);
+            if(reefVisible)
+            {
+                reef.Render(cmd,sky,pass,eye,look);
+                // Keep the solid depth attachment. Only copy the colour and signed range.
+                cmd.CopyTexture(page,0,0,waterColour,0,0);
+                pass.SetTexture("_Below",waterColour);
+                cmd.SetRenderTarget(page);
+            }
             // The adaptive ocean follows the lens. Shift its dense core towards
             // the boat in close tracking shots; the sampling stays in world space.
             V centre=new V(eye.x,0,eye.z);V hull=new V(world.Vessel.x,0,world.Vessel.y);
             centre=V.Lerp(centre,hull,.57f*(1-SmoothStep(0,1,InverseLerp(24,90,V.Distance(centre,hull)))));
             Stamp(world.Sea,inside?id:Matrix4x4.Translate(centre),4);
-            if(!inside && world.Wind.y>.05f)Stamp(world.Spray,world.Wash,3);
+            if(!inside && world.Wind.y>.05f && wet<.98f)Stamp(world.Spray,world.Wash,3);
+            if(reefVisible && eye.y<1.3f)reef.Air(cmd,sky,pass);
 
             Vector4 sunClip=vp*new Vector4(disk.x,disk.y,disk.z,0);
             float inv=.5f/Max(.0001f,sunClip.w);
@@ -298,7 +326,15 @@ namespace ShaderLabCourse.Showcase
                 filter.SetTexture("_Source",input);
                 cmd.SetRenderTarget(output);cmd.DrawMesh(quad,id,sky,0,index,filter);
             }
-            Filter(page,veil,5,1f/veil.width,1f/veil.height);
+            var finalPlate=page;
+            if(reefVisible && eye.y<2.3f)
+            {
+                filter.SetVector("_Boat",world.Vessel);filter.SetVector("_Sun",sun);
+                filter.SetTexture("_Shade",shadows);filter.SetMatrix("_LightFilm",lightVP);
+                Filter(page,waterColour,17,1f/w,1f/h);
+                finalPlate=waterColour;
+            }
+            Filter(finalPlate,veil,5,1f/veil.width,1f/veil.height);
             Filter(veil,scratch,6,1.28f/veil.width,0);
             Filter(scratch,veil,6,0,1.28f/veil.height);
             var before=RenderTexture.active;
@@ -308,7 +344,7 @@ namespace ShaderLabCourse.Showcase
             if(weaving && crossing.Released && !crossed)
                 uniforms.SetFloat("_DawnFade",SmoothStep(0,1,(crossing.Finale-8.34f)/.66f));
             bool cinematic=weaving && (crossing.InShot || crossing.TimeHere<3.3f) && !session.chart && !session.paused;
-            bool meter=atSea && !session.hideHud && !journey.Active && !cinematic;
+            bool meter=atSea && !session.hideHud && !journey.Active && !cinematic && (!session.reef.Engaged || session.chart);
             uniforms.SetFloat("_Iris",journey?.Curtain??0);
             uniforms.SetFloat("_Bars",inside?stage.Camera.Bars:cinematic?crossing.Letterbox:0);
             uniforms.SetVector("_Vessel",world.Vessel);
@@ -316,7 +352,7 @@ namespace ShaderLabCourse.Showcase
             uniforms.SetVectorArray("_Stamps",voyage.Stamps);
             uniforms.SetVector("_Compass",new Vector4(voyage.Wind.x,voyage.Wind.y,
                 meter?SmoothStep(0,1,session.panel.MapOpen):0,-1));
-            uniforms.SetTexture("_Page",page);
+            uniforms.SetTexture("_Page",finalPlate);
             uniforms.SetTexture("_Veil",veil);
             uniforms.SetVector("_Pixel",new Vector4(1f/w,1f/h,w,h));
             canvas.SetPropertyBlock(uniforms);
@@ -340,6 +376,8 @@ namespace ShaderLabCourse.Showcase
             land?.Dispose();land=null;Run=null;OnLand=false;
             Free(relief);Free(halo);relief=halo=null;
             world?.Dispose();world=null;
+            reef?.Dispose();reef=null;
+            Free(waterColour);waterColour=null;
             cmd?.Release();cmd=null;
             Free(sky);Free(noise);Free(page);Free(reflection);Free(shadows);Free(veil);Free(scratch);
             page=reflection=shadows=veil=scratch=null;sky=null;noise=null;

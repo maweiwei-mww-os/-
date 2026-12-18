@@ -1,0 +1,81 @@
+#pragma kernel Swim
+// Fish are simulated in world space. Each school follows a separate eddy.
+// Read the old state only, so flocking is independent of GPU scheduling.
+struct FishState { float4 body; float4 swim; };
+StructuredBuffer<FishState> _Last;
+RWStructuredBuffer<FishState> _Next;
+Texture2D<float4> _Water;
+SamplerState sampler_Water;
+float4 _Map,_Boat,_Step; // t, dt, speed / 12, reset
+float3 _Observer;
+float hash(float x){return frac(sin(x*37.59+.38)*14371.8);}
+float3 safeUnit(float3 v){return v*rsqrt(max(.0001,dot(v,v)));}
+
+[numthreads(64,1,1)]
+void Swim(uint3 thread : SV_DispatchThreadID)
+{
+    uint id=thread.x;
+    float t=_Step.x,dt=_Step.y;
+    uint group=id/16;
+    bool ray=id>=124;
+    float seed=hash(id+1),h=hash(id+104),turn=hash(group+317);
+    float cycle=t*(.21+turn*.19)+group*3.97;
+    float3 target=float3(2.1+group*1.82,-1.67-.86*turn,-4.5+group*1.28);
+    if(group==0)target=float3(1.4,-1.83,-2.21);
+    if(group==2)target=float3(-13.8,-2.02,9.1);
+    if(group==3)target=float3(20.4,-2.32,-6.4);
+    if(group==4)target=float3(-.73,-2.60,-4.74);
+    if(group==5)target=float3(4.9,-2.13,3.42);
+    if(group==7)target=float3(-17.6,-2.91,-4.2);
+    if(ray)target=float3(3.+(id-124)*6.,-2.8,3.2-(id-124)*2.8);
+    target+=float3(3.6*sin(cycle),.39*sin(.88*cycle),2.6*cos(cycle));
+    if(group==6)target=float3(-1.1+1.15*sin(cycle),-3.11+.23*cos(cycle),-3.56+.91*cos(cycle));
+    // Wrap around a broad cell, never lock fish movement to the chase camera.
+    float2 cell=floor((_Boat.xy+float2(60,0)-target.xz+float2(26,16))/float2(52,32));
+    target.xz+=cell*float2(52,32)-float2(60,0);
+    float3 tangent=float3(cos(cycle),.105*cos(.88*cycle),-.86*sin(cycle));
+    float size=lerp(.246,.487,seed);
+    if(id>=64)size*=1.4;
+    if(id>=96)size*=1.04;
+    if(ray)size=1.51+seed*.83;
+    FishState fish;
+    if(_Step.w>.5){
+        fish.body=float4(target+float3((group==6?3.2:5.)*(h-.5),1.16*(seed-.5),3.2*(hash(id+301)-.5)),size);
+        fish.swim=float4(tangent,6.28*seed);
+    }else fish=_Last[id];
+    float3 p=fish.body.xyz;
+    float3 vel=fish.swim.xyz;
+    float3 school=0,repel=0;
+    if(!ray && _Step.w<.5){
+        [loop]for(uint j=group*16;j<min(group*16+16,124u);j++){
+            FishState mate=_Last[j];
+            float3 delta=p-mate.body.xyz;
+            float d2=max(dot(delta,delta),.007);
+            repel+=delta*saturate(.65-d2)/d2;
+            school+=mate.swim.xyz*saturate(1-d2/18.);
+        }
+    }
+    float4 wake=_Water.SampleLevel(sampler_Water,p.xz*_Map.zw+_Map.xy,0);
+    float2 along=_Boat.zw;
+    float2 diff=p.xz-_Boat.xy;
+    float2 away=diff-along*clamp(dot(diff,along),-3.3,4.6);
+    float danger=1-smoothstep(1.26,2.64+min(3.55,_Step.z*4.31),length(away));
+    float3 escape=safeUnit(float3(away.x,-.41,away.y));
+    float3 cruise=(target-p)*.64+tangent*1.4+repel*1.26+school*.137;
+    float3 offset=p-_Observer;
+    float caution=1.-smoothstep(.82+size,2.27+size,length(offset));
+    cruise+=safeUnit(offset)*caution*7.1;
+    cruise+=float3(wake.x,sin(seed*16+t*1.43)*.21,wake.y)*.43;
+    float3 steering=safeUnit(lerp(cruise,escape*5,danger));
+    float speed=(ray?1.12:1.04+.46*h)+danger*(1.5+_Step.z*2.5)+wake.a*1.9;
+    vel=lerp(vel,speed*steering,1-exp(-dt*(2.5+danger*4+caution*4)));
+    p+=vel*dt;
+    p.y=clamp(p.y,ray?-3.15:-3.74,-1.02);
+    vel.y=clamp(vel.y,-.42,.42);
+    if(any(abs(p.xz-target.xz)>float2(26,16))){
+        p.xz-=round((p.xz-target.xz)/float2(52,32))*float2(52,32);
+    }
+    fish.body=float4(p,size);
+    fish.swim=float4(vel,fish.swim.w+dt*(ray?2.9:5.3+speed*3.45));
+    _Next[id]=fish;
+}

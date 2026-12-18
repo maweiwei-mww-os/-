@@ -1,5 +1,7 @@
 # 追风号 · 同一场景的构建与测试
 
+海湾回归检查会在靠港时下潜，保存 `30-Reef.jpg`，调整观察角度和深度，然后暂停并上浮，保存 `31-Ascent.jpg`。测试断言船位保持不变、暂停时航行时钟冻结、镜头回到海面时水下状态归零。
+
 运行 `RunSun.ps1` 可检查 20、30、60、144 fps 下的步速、步频、刹步、急转、待机打断、暂停和重置。用 `BuildAtlas.ps1 -Candidate -Check` 构建后，可另以 `-batchmode -force-d3d11 -noaudio -voyage-check -stride-check` 启动临时目录的 Candidate/TradeWind.exe。此检查以 30 fps 生成 456 帧，写入临时工程的 `Shots/Stride`，供对照后视步行、侧面奔跑、急转和正面待机。日志成功标记为 `STRIDE CHECK PASSED`。
 
 月光雨林的构建检查包含人物观察镜头。预览图 `28-Rider.jpg` 给出全身构图，`29-Regalia.jpg` 检查面具和衣料，`19-Dawn.jpg`、`21-Falcon.jpg`、`23-SkyFort.jpg` 分别检查起点、展翼和追隼。

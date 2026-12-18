@@ -52,7 +52,23 @@ namespace ShaderLabCourse.Showcase.TradeWind
             {
                 for(int i=0;i<9;i++)
                 {
-                    for(int k=0;k<8;k++)
+                    // The camera can look up at the hull. Close the bilge, with
+                    // separate strakes, caulk seams and copper fastenings.
+                    V Plank(int frame,float u)=>V.Lerp(End(frame,s,0),End(frame,s,1),u);
+                    for(int k=0;k<6;k++)
+                    {
+                        float u=k/6f,v=(k+1)/6f;
+                        m.Quad(Plank(i,u),Plank(i+1,u),Plank(i+1,v),Plank(i,v),
+                            k==0?"402641":k%2==0?"932F39":"77253A");
+                        var lip=new V(0,-.006f,.006f*s);
+                        m.Rod(Plank(i,u)+lip,Plank(i+1,u)+lip,.012f,Ink,4);
+                        if(i>0 && i<8 && k%2==1)
+                        {
+                            V pin=V.Lerp(Plank(i,(u+v)*.5f),Plank(i+1,(u+v)*.5f),.07f);
+                            m.Rod(pin-lip,pin+lip*3,.025f,"E7A05A",6);
+                        }
+                    }
+                    for(int k=1;k<8;k++)
                         m.Quad(End(i,s,k),End(i+1,s,k),End(i+1,s,k+1),End(i,s,k+1),paints[k]);
                     V a=Gunwale(i,s), b=Gunwale(i+1,s);
                     // Pinstripe that sweeps upward to meet the bowsprit.
@@ -76,6 +92,13 @@ namespace ShaderLabCourse.Showcase.TradeWind
                     }
                 }
             }
+            for(int i=0;i<9;i++)
+            {
+                m.Quad(End(i,-1,0),End(i+1,-1,0),End(i+1,1,0),End(i,1,0),"462538");
+                V Rib(int n)=>new V(End(n,1,0).x,-1.19f,0);
+                m.Rod(Rib(i),Rib(i+1),.116f,Ink,6);
+                if(i>0 && i<8)m.Rod(Rib(i)-X*.042f,Rib(i)+X*.042f,.125f,Gold,6);
+            }
             for(int k=0;k<7;k++)
                 foreach(int i in new[]{0,9})
                     m.Quad(End(i,-1,k),End(i,1,k),End(i,1,k+1),End(i,-1,k+1),paints[k]);
@@ -87,6 +110,9 @@ namespace ShaderLabCourse.Showcase.TradeWind
             }
             // Transom, rudder, and two caps on the taffrail.
             m.Box(new V(-5.11f,.52f,0),new V(.26f,1.74f,.13f),Wood);
+            m.Box(new V(-5.02f,-.87f,0),new V(.61f,1.16f,.124f),"562C35");
+            m.Box(new V(-4.81f,-.78f,0),new V(.081f,1.35f,.146f),Gold);
+            for(int j=0;j<3;j++)m.Box(new V(-5.02f,-.43f-.42f*j,0),new V(.63f,.065f,.155f),Ink);
             m.Rod(new V(-5.29f,-.48f,0),new V(-5.12f,1.55f,0),.073f,Ink);
             m.Rod(Gunwale(0,-1)+Y*.39f,Gunwale(0,1)+Y*.39f,.075f,Wood);
             for(int i=0;i<3;i++)

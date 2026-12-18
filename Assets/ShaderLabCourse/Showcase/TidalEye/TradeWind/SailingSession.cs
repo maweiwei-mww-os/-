@@ -13,6 +13,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
         public readonly SailingPanel panel=new SailingPanel();
         public readonly TideScore score;
         readonly SeaSound surf;
+        public readonly ReefView reef=new ReefView();
         float distance,orbit,elevation;
         int cameraMode;
         bool uiDrag,followDoor;
@@ -49,6 +50,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
 
         void SetView(int mode)
         {
+            reef.Surface();
             cameraMode=mode;
             followDoor=mode==0;
             orbit=mode==0?25:0;
@@ -67,7 +69,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
             var action=TideAction.None;
             if(Input.GetMouseButtonDown(0) && journey.Curtain<=.12f)
                 action=journey.Active?TideOverlay.Hit(journey,voyage,false,false,false):
-                    TideOverlay.BayHit(paused,chart,hideHud,journey.Log.Current,passage);
+                    TideOverlay.BayHit(paused,chart,hideHud || (reef.Engaged && !chart),journey.Log.Current,passage);
             Step(dt,aspect,action);
         }
 
@@ -91,6 +93,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
             if(!inJourney && !paused && !passage.InShot)journey.CheckSea(voyage,action);
             if(inJourney || journey.Active)
             {
+                reef.Surface(true);
                 chart=hideHud=false;
                 uiDrag=true;
                 panel.Respond(action,journey,false);
@@ -106,8 +109,10 @@ namespace ShaderLabCourse.Showcase.TradeWind
             score?.Mix(null,voyage,paused || chart,Time.unscaledDeltaTime,action);
             var weather=voyage.Weather;
             surf?.Mix(Time.unscaledDeltaTime,!paused && !chart && !score.Muted,
-                weather.Storm,weather.Rain,voyage.Speed+voyage.Torrent*5,weather.Flash);
-            if(chart)return;
+                weather.Storm,weather.Rain,voyage.Speed+voyage.Torrent*5,weather.Flash,reef.Wet);
+            if(chart || paused)return;
+            if(passage.InShot)reef.Surface(true);
+            if(!paused && !passage.InShot && Input.GetKeyDown(KeyCode.V))reef.Toggle();
             if(Input.GetKeyDown(KeyCode.C) || action==TideAction.Camera)SetView((cameraMode+1)%3);
             if(Input.GetKeyDown(KeyCode.F))SetView(1);
             if(!paused && (action==TideAction.Weather || Input.GetKeyDown(KeyCode.Y)))weather.Cycle();
@@ -124,12 +129,15 @@ namespace ShaderLabCourse.Showcase.TradeWind
             {
                 var delta=(Input.mousePosition-pointer)/Max(1,Screen.height);
                 if(delta.sqrMagnitude>0)followDoor=false;
-                orbit-=155*delta.x;
-                elevation=Clamp(elevation-100*delta.y,-13,86);
+                if(reef.Engaged)reef.Aim(delta,0);
+                else {
+                    orbit-=155*delta.x;
+                    elevation=Clamp(elevation-100*delta.y,-13,86);
+                }
                 pointer=Input.mousePosition;
             }
-            distance=Clamp(distance*Exp(-.096f*Input.mouseScrollDelta.y),13,113);
-            if(paused)return;
+            if(reef.Engaged)reef.Aim(V.zero,Input.mouseScrollDelta.y);
+            else distance=Clamp(distance*Exp(-.096f*Input.mouseScrollDelta.y),13,113);
             int wheel=(Down(KeyCode.A,KeyCode.LeftArrow)?1:0)-(Down(KeyCode.D,KeyCode.RightArrow)?1:0);
             int trim=(Down(KeyCode.W,KeyCode.UpArrow)?1:0)-(Down(KeyCode.S,KeyCode.DownArrow)?1:0);
             int trimTap=(Tap(KeyCode.W,KeyCode.UpArrow)?1:0)-(Tap(KeyCode.S,KeyCode.DownArrow)?1:0);
@@ -151,6 +159,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
         internal void Sail(float dt,float trim,float wheel,bool gust)
         {
             if(journey.Active || paused || chart || dt<=0)return;
+            reef.Advance(dt);
             Vector2 old=voyage.Position;
             if(followDoor && passage.Seeking && voyage.Speed>.3f &&
                !Input.GetMouseButton(0) && !Input.GetMouseButton(1))
@@ -159,7 +168,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 elevation=MoveTowards(elevation,14,dt*5);
             }
             bool wasReleased=passage.Released;
-            if(passage.Active && followDoor)
+            if(passage.Active && followDoor && !reef.Engaged)
             {
                 orbit=MoveTowards(orbit,0,dt*25);
                 elevation=MoveTowards(elevation,16,dt*10);
@@ -190,6 +199,11 @@ namespace ShaderLabCourse.Showcase.TradeWind
             var start=voyage.Position;
             var heading=voyage.Forward;
             HelmView(new V(start.x,0,start.y),new V(heading.x,0,heading.y),aspect,out eye,out aim,out lens);
+            if(reef.Engaged && !passage.InShot)
+            {
+                reef.Dive(voyage,aspect,passage.Active?passage.Wave:voyage.Rescue.Wave,ref eye,ref aim,ref lens);
+                return;
+            }
             if(!passage.Active)return;
             // Keep the whole luminous circle in frame as the player steers,
             // then descend to meet the animal. C or dragging gives the helm back.

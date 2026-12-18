@@ -1,0 +1,102 @@
+#pragma kernel ClearField
+#pragma kernel Transport
+
+// Signed horizontal velocity in metres / second, suspended silt, turbulence.
+Texture2D<float4> _History;
+SamplerState sampler_History;
+RWTexture2D<float4> _Result;
+float4 _Grid;   // UV offset into previous grid, cell width (m), one texel (UV)
+float4 _Pose;   // hull centre relative to this grid, forward unit vector
+float4 _Drive;  // measured speed (m/s), rudder, storm strength, simulation time
+float _Delta;
+
+[numthreads(8,8,1)]
+void ClearField(uint3 id : SV_DispatchThreadID)
+{
+    _Result[id.xy] = 0;
+}
+
+float4 readField(float2 uv)
+{
+    // The outer texel is zero. Clamp also protects newly exposed strips.
+    return _History.SampleLevel(sampler_History, saturate(uv), 0);
+}
+
+float lobe(float2 d)
+{
+    return exp2(-dot(d,d));
+}
+
+float2 eddy(float2 d)
+{
+    return float2(-d.y,d.x) * lobe(d * 1.16);
+}
+
+// Integrate only the footprint swept during this substep. A previous bend in
+// the track must continue drifting independently when the helm turns.
+void displaceHull(float2 delta, inout float4 field)
+{
+    float2 forward = _Pose.zw;
+    float2 right = float2(forward.y,-forward.x);
+    float2 local = float2(dot(delta,right),dot(delta,forward));
+    float turn = _Drive.y;
+    float phase = sin(_Drive.w * 4.83);
+    float travel = _Drive.x * _Delta;
+    float fast = saturate(_Drive.x / 10.0);
+    float lift = travel * (0.27 + fast * 0.73) * (1.0 + 0.24 * _Drive.z);
+
+    // Nine-metre keel. The shoulder drives water sideways, then the two
+    // counter-rotating sheets close in behind the rudder and shed vortices.
+    float side = local.x;
+    float shoulder = lobe(float2((abs(side)-1.12)*1.61,(local.y-1.32)*0.55));
+    float keel = lobe(local * float2(0.86,0.36));
+    float2 aft = local + float2(turn * 0.56,3.77);
+    float stern = lobe(aft * float2(0.93,0.88));
+    float2 leftRoll = eddy(aft + float2(1.05,0.58*phase));
+    float2 rightRoll = eddy(aft - float2(1.05,0.58*phase));
+    float2 impulse = (rightRoll-leftRoll)*1.05;
+    impulse.x += clamp(side,-1.0,1.0)*shoulder*0.67 + stern*(turn*0.77 + phase*0.23);
+    impulse.y += keel*0.26 - stern*0.32;
+    field.xy += (right*impulse.x + forward*impulse.y) * lift;
+
+    float churn = stern*0.62 + shoulder*0.14 + length(leftRoll+rightRoll)*0.44;
+    float2 source = float2(keel*0.052 + churn*0.42, churn*1.25 + shoulder*0.25);
+    field.zw += (1.0-field.zw) * saturate(lift*source);
+}
+
+[numthreads(8,8,1)]
+void Transport(uint3 id : SV_DispatchThreadID)
+{
+    float2 uv = (float2(id.xy)+0.5)*_Grid.w;
+    float2 oldUV = uv + _Grid.xy;
+    float2 local = (uv-0.5)*(_Grid.z/_Grid.w);
+    float back = _Delta*(_Grid.w/_Grid.z);
+    // Midpoint semi-Lagrangian backtrace, entirely in the old grid.
+    float2 initial = readField(oldUV).xy;
+    float2 middle = readField(oldUV-0.5*back*initial).xy;
+    float2 from = oldUV-back*middle;
+    float2 dx = float2(_Grid.w,0), dz = dx.yx;
+    float4 f = readField(from);
+    float4 w = readField(from-dx), e = readField(from+dx);
+    float4 n = readField(from+dz), s = readField(from-dz);
+    float curl = (e.y-w.y-n.x+s.x)*(0.5/_Grid.z);
+
+    // Conservative five-point mixing. Each neighbour weight stays below
+    // one quarter even if a low-FPS capture frame reaches the substep limit.
+    float diffuse = _Delta/(_Grid.z*_Grid.z) * (1.0 + 0.76*f.w + 0.42*_Drive.z);
+    float4 weight = min(0.23, diffuse*float4(0.041,0.041,0.072,0.031));
+    f += (w+e+n+s-4.0*f)*weight;
+    f *= exp2(-_Delta*float4(0.68,0.68,0.34,1.72));
+    // Rolling shear re-lifts fine sediment after the transom has passed.
+    float shear = saturate(abs(curl)*0.53);
+    f.z += (1.0-f.z)*_Delta*shear*(0.19+0.44*f.w);
+    f.w += (1.0-f.w)*_Delta*shear*0.68;
+
+    float2 d = local-_Pose.xy;
+    [branch] if (dot(d,d) < 90.0 && _Drive.x > 0.015) displaceHull(d,f);
+    f.xy *= rsqrt(max(1.0,0.25*dot(f.xy,f.xy)));
+    f.zw = saturate(f.zw);
+    // Leave an exactly zero border so clamp sampling outside the map is safe.
+    float2 edge = min(uv,1.0-uv)/_Grid.w;
+    _Result[id.xy] = f * smoothstep(0.5,7.5,min(edge.x,edge.y));
+}

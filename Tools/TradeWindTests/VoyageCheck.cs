@@ -232,6 +232,18 @@ public sealed class VoyageCheck : MonoBehaviour
         scene.lighting=TidalEye.LightSetting.Noon;
         yield return Shot("01-Port",78);
         Expect(state.CanTour && v.Position==start && v.Speed==0,"manual start");
+        state.reef.Toggle();
+        yield return Shot("30-Reef",84);
+        Expect(state.reef.Engaged && state.reef.Wet>.99f && v.Position==start,"dive without moving hull");
+        state.reef.Aim(new Vector3(.08f,.16f,0),-1);
+        state.paused=true;
+        float reefTime=state.Clock;
+        yield return null;
+        Expect(reefTime==state.Clock && state.reef.Wet>.99f,"pause under water");
+        state.paused=false;
+        state.reef.Toggle();
+        yield return Shot("31-Ascent",83);
+        Expect(!state.reef.Engaged && state.reef.Wet==0 && v.Position==start,"return to helm");
         // The retired island and standalone rescue actions stay inactive.
         Act(TideAction.Land); Act(TideAction.Rescue);
         Expect(v.Position==start && v.Rescue.Resident && state.CanTour,"single bay");

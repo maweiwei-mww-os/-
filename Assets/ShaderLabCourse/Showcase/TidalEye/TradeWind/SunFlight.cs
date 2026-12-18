@@ -34,6 +34,7 @@ namespace ShaderLabCourse.Showcase
         }
         internal void ChangeCoast()
         {
+            session.reef.Surface(true);
             OnLand=!OnLand;
             SetPortrait(false);
             if(!OnLand)
@@ -41,6 +42,13 @@ namespace ShaderLabCourse.Showcase
                 crossed=session.passage.Released;
                 if((Run.Started || Run.OnFoot) && !Run.Won)Run.Paused=true;
             }
+        }
+        internal void EnterReef()
+        {
+            // Only a direct first launch starts in sunlight. Returning from the
+            // cliffs later keeps the existing sea clock and any lighting override.
+            if(session.Clock<=.001f)session.reef.MorningStart=true;
+            ChangeCoast();
         }
         bool UpdateDawn(float dt)
         {
@@ -51,6 +59,7 @@ namespace ShaderLabCourse.Showcase
                 crossed=true;
                 ChangeCoast();Run.Reset();sunrise=1;
             }
+            else if(OnLand && Input.GetKeyDown(KeyCode.V) && session.CanTour)EnterReef();
             else if(Input.GetKeyDown(KeyCode.B) && (OnLand || session.CanTour))ChangeCoast();
             if(!OnLand)return false;
             sunrise=MoveTowards(sunrise,0,dt*1.4f);
