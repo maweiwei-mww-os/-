@@ -160,7 +160,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
             Text(c,y,message,22,urgent?Gold:Cream);
             Rule(c,y+(edge==0?31:-31),226);
         }
-        public void TourHint()
+        public void TourHint(bool clouds=false)
         {
             scale=TideOverlay.Scale;
             if(scale<=0)return;
@@ -170,7 +170,8 @@ namespace ShaderLabCourse.Showcase.TradeWind
             alpha=1;
             wash=Wash[0];
             var previous=GUI.color;
-            Caption("自动运镜     ·     拖动鼠标自由取景     ·     F9  返回帆船",height-56);
+            Caption(clouds?"C  换高度    拖动  环视    WASD  飞行    Q E  升降    T  昼夜    Y  天气    空格  定格    H  隐藏    N  返回":
+                "自动运镜     ·     拖动鼠标自由取景     ·     F9  返回帆船",height-56);
             GUI.color=previous;
         }
         public void Draw(Voyage v,bool paused,bool chart,bool hidden,TideJourney game,TideScore score)

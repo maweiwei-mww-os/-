@@ -575,7 +575,7 @@ float4 firmament(Canvas i):SV_Target
     float2 p=2*i.uv-1;
     float3 ray=normalize(_Forward+p.x*_Right+p.y*_Up);
     float3 mist=marineMist(ray);
-    [branch] if(ray.y<-.001)return float4(mist,460.);
+    [branch] if(ray.y<-.001)return float4(distantWater(ray),460.);
     float d=_Wind.w,y=ray.y;
     float night=_Vista.x;
     float3 sunRay=_Disk.xyz;
@@ -592,7 +592,7 @@ float4 firmament(Canvas i):SV_Target
     float2 v=tradeCirrus(ray);
     float wisps=noise2(v*float2(2.,17.)+_Wind.x*.013)+.28*noise2(v*float2(5.,79.)+_Wind.x*.043);
     float3 puff=lerp(float3(.963,.91,.79),float3(.979,.578,.323),d);
-    sky=lerp(sky,puff,smoothstep(.809,1.098,wisps)*.56*smoothstep(.094,.26,y));
+    sky=lerp(sky,puff,smoothstep(.809,1.098,wisps)*(_CloudBand.y>0.?.15:.56)*smoothstep(.094,.26,y));
     sky+=float3(.47,.279,.133)*exp2(-radius*11.);
     // The solar disc sits behind translucent cirrus and opaque cumulus.
     float sunSize=.055+.016*d;
@@ -603,7 +603,11 @@ float4 firmament(Canvas i):SV_Target
 
     float cover=billow(v)-.194*smoothstep(.4,.94,y);
     float coverage=smoothstep(.502,.527,cover)*smoothstep(.029,.126,y);
-    [branch] if(coverage>.001)
+    [branch] if(_CloudBand.y>0.)
+    {
+        if(_CloudBand.w<.5)sky=cloudOver(sky,i.uv);
+    }
+    else if(coverage>.001)
     {
         float2 toward=normalize(sunRay.xz-ray.xz+.0001);
         float side=billow(v+.138*toward);

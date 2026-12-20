@@ -468,6 +468,7 @@ float4 cragFrag(GroveStroke i):SV_Target
         emission+=float3(.68,.24,.043)*aura*(_Hero>.5?.11:contact);
     }
     float cloud=noise2(p.xz*.043-float2(.046*_Wind.x,.007*_Wind.x));
+    if(_CloudBand.y>0.)cloud=lerp(cloud,1.-cloudOcclusion(p),.47);
     float sunlit=1.-forestShadow(p,n)*.93;
     float NdotL=dot(n,_Sun);
     float NoV=saturate(dot(n,V));

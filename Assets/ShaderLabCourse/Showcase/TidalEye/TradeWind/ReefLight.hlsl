@@ -127,6 +127,7 @@ float4 reefFrag(Stroke i):SV_Target
     float NdotL=saturate(dot(n,light));
     float cover=shadow(p+n*.042);
     float sun=(1.-cover*.77)*(1.-.65*_Squall.x);
+    if(_CloudBand.y>0.)sun*=1.-.23*cloudOcclusion(p);
     float flash=lightLace(p.xz-light.xz*p.y+.23*p.y,t)*sun;
     float facing=1.-saturate(dot(n,v));
     float3 col=ink*(float3(.369,.526,.617)+sun*(.37+.33*NdotL));

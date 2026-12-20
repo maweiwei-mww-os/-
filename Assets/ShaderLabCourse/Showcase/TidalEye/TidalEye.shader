@@ -21,6 +21,8 @@ Shader "ShaderLabCourse/Showcase/Tidal Eye"
             #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
             #include "TidalCommon.hlsl"
             sampler2D _Page;
+            sampler2D _CloudView;
+            float _AboveDeck;
             float4 _Wind, _Pixel;
             float4 _Rush;
             float4 _Squall, _Breeze;
@@ -169,6 +171,7 @@ Shader "ShaderLabCourse/Showcase/Tidal Eye"
                 float contour=smoothstep(.225,.695,dark(strength.rgb))*proximity;
                 edge=max(edge,(.69-.54*water)*contour);
                 edge*=lerp(1.,.52*(1.-smoothstep(3.7,12.,abs(m.a))),_Dive.y);
+                if(_AboveDeck>.5)edge*=smoothstep(.04,.83,tex2Dlod(_CloudView,float4(uv,0,0)).a);
                 float3 key=lerp(float3(.044,.058,.155),float3(.23,.112,.167),_Wind.w*.48);
                 float tone=dark(c);
                 c=printScreen(c,key,xy,tone,(.22-.085*water)*(1.-.61*_Dive.y));

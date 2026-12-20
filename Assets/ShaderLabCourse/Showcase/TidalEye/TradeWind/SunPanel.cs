@@ -91,7 +91,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 }
                 else if(start)
                 {
-                    Text(width-52,54,"V    潜入海湾       C    人物近景       B    前四章       P    操作       K    声音",21,Cream,body,TextAnchor.MiddleRight);
+                    Text(width-52,54,"N  观云     V  潜入海湾     C  人物近景     B  前四章     P  操作     K  声音",21,Cream,body,TextAnchor.MiddleRight);
                     if(best>0)Text(width-52,95,"个人最佳    "+best.ToString("N0"),21,Gold,body,TextAnchor.MiddleRight);
                     Shadow(mid,height,-890,-236,1);Shadow(mid,height,890,-236,1);
                     Shadow(mid,height,-806,-231,1);Shadow(mid,height,806,-231,1);

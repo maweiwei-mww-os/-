@@ -381,6 +381,7 @@ float4 breakers(Stroke i):SV_Target
     shade*=1.-.35*smoothstep(41.,153.,distanceToEye);
     float cloud=seaOctave((p-_Sun.xz*i.p.y/max(.2,_Sun.y))*.0117
         -t*float2(.081,.033)-.43*_Breeze.xy).r;
+    if(_CloudBand.y>0.)cloud=.68*(cloudOcclusion(i.p)-.5);
     float sunlit=(1.-shade)*(1.-.86*storm)*(1.-.67*_Squall.z)*(1.-.25*smoothstep(-.14,.13,cloud));
 
     // Approximate two trips through the water column. The cosines account
@@ -537,7 +538,7 @@ float4 breakers(Stroke i):SV_Target
     }
     [branch] if(_Loom.x>.001)
         col=weaveStarSea(col,p,t,span,slope,v.xz,swell.xz+chop.zw*.35,wash.y,pulse,trace);
-    col=lerp(col,marineMist(-v),seaVeil(distanceToEye,i.p.y));
+    col=lerp(col,distantWater(-v),seaVeil(distanceToEye,i.p.y));
     return float4(col,-distanceToEye);
 }
 #endif

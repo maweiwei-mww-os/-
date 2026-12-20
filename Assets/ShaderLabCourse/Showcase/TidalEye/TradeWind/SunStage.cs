@@ -27,7 +27,12 @@ namespace ShaderLabCourse.Showcase.TradeWind
         Mesh Own(Mesh m){assets.Add(m);return m;}
         public void Dispose()
         {
-            foreach(var m in assets)if(m)UnityEngine.Object.Destroy(m);
+            foreach(var m in assets)
+            {
+                if(!m)continue;
+                if(Application.isPlaying)UnityEngine.Object.Destroy(m);
+                else UnityEngine.Object.DestroyImmediate(m);
+            }
             assets.Clear();items.Clear();
         }
         public SunStage()

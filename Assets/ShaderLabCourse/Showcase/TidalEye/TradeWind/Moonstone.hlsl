@@ -77,13 +77,14 @@ float4 dawn(Canvas i):SV_Target
     float3 sky=lerp(horizon,zenith,high);
     float2 q=ray.xz/(.35+max(0.,ray.y));
     float2 flow=float2(.013,-.0039)*t;
-    sky=stormCutout(sky,q*float2(1.31,2.15)+flow,light,deep,6.7);
+    if(_CloudBand.y<=0.)sky=stormCutout(sky,q*float2(1.31,2.15)+flow,light,deep,6.7);
     sky=lerp(sky,horizon,.55*(1.-smoothstep(.046,.197,ray.y)));
     sky+=float3(.64,.29,.083)*light*(1.-.69*deep);
     // Perspective wisps break up the broad areas of warm sky.
     float strokes=noise2(q*float2(6.,26.)+flow*3.);
     float plume=smoothstep(.62,.79,strokes)*smoothstep(.28,.62,noise2(q*3.+flow));
     sky+=float3(.28,.219,.164)*plume*(1.-deep*.71);
+    if(_CloudBand.y>0.)sky=cloudOver(sky,i.uv);
     [branch] if(ray.y<.34)
     {
         float2 coast=normalize(ray.xz+float2(.0001,0.));

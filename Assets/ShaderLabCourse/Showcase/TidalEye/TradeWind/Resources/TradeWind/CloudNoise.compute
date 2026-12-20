@@ -1,0 +1,75 @@
+#pragma kernel Bake
+
+// Bake once into a linear RGBA8 volume. Sample at repeating, trilinear UVW.
+RWTexture3D<unorm float4> _Volume;
+int _Size;
+
+// Wrap the lattice ID only. Distances to neighbours across the texture seam
+// must still be evaluated in the original (unwrapped) cell coordinates.
+float3 latticeRandom(int3 cell, int period, uint salt)
+{
+    // Callers visit at most one neighbouring cell on either side.
+    cell += (int3)(cell < 0) * period;
+    cell -= (int3)(cell >= period) * period;
+    uint3 p = (uint3)cell;
+    uint h = (p.x * 0x8da6b343u) ^ (p.y * 0xd8163841u) ^ (p.z * 0xcb1ab31fu) ^ salt;
+    h = (h ^ (h >> 16)) * 0x7feb352du;
+    h = (h ^ (h >> 15)) * 0x846ca68bu;
+    h ^= h >> 16;
+    return (float3(uint3(h, h >> 10, h >> 20) & 1023u) + 0.5) / 1024.0;
+}
+
+float gradientNoise(float3 uvw, int period, uint salt)
+{
+    float3 p = uvw * period;
+    int3 cell = (int3)floor(p);
+    float3 f = frac(p);
+    float3 fade = f*f*f * (10.0 + f * (6.0*f - 15.0));
+    float sum = 0.0;
+    [unroll] for (int i = 0; i < 8; ++i)
+    {
+        int3 offset = int3(i & 1, (i >> 1) & 1, i >> 2);
+        float3 g = normalize(latticeRandom(cell + offset, period, salt) - 0.5);
+        float3 w = lerp(1.0 - fade, fade, (float3)offset);
+        sum += dot(g, f - offset) * w.x * w.y * w.z;
+    }
+    return sum;
+}
+
+float invertedWorley(float3 uvw, int period, uint salt)
+{
+    float3 p = uvw * period;
+    int3 cell = (int3)floor(p);
+    float3 f = frac(p);
+    float nearest = 1.0;
+    // The support ends before one cell, so only the 3x3x3 neighbourhood matters.
+    [loop] for (int z = -1; z <= 1; ++z)
+    [unroll] for (int y = -1; y <= 1; ++y)
+    [unroll] for (int x = -1; x <= 1; ++x)
+    {
+        int3 offset = int3(x,y,z);
+        float3 delta = f - offset - latticeRandom(cell + offset, period, salt);
+        nearest = min(nearest, dot(delta,delta));
+    }
+    return 1.0 - smoothstep(0.035, 0.965, sqrt(nearest));
+}
+
+[numthreads(4,4,4)]
+void Bake(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id >= (uint)_Size)) return;
+    float3 uvw = (float3(id) + 0.5) / (float)_Size;
+    float3 cells = float3(invertedWorley(uvw, 6, 0x4156bd31u),
+                          invertedWorley(uvw, 12, 0x49bf3d11u),
+                          invertedWorley(uvw, 24, 0x84d2eaa7u));
+
+    // Two periodic harmonics bend the broad lobes away from the lattice.
+    float mid = gradientNoise(uvw, 8, 0x7fd9668fu);
+    float fine = gradientNoise(uvw, 15, 0x8465a2c3u);
+    float3 bent = frac(uvw + float3(0.043,0.013,-0.084)*mid
+                           + float3(-0.019,0.047,0.031)*fine);
+    float body = gradientNoise(bent, 4, 0x57bd15e3u);
+    float shape = 0.5 + 0.89*body + 0.31*mid + 0.125*fine
+                + dot(cells.xy - 0.48, float2(0.275,0.078));
+    _Volume[id] = saturate(float4(shape, cells));
+}

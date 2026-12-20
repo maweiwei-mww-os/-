@@ -208,6 +208,10 @@ namespace ShaderLabCourse.Showcase
             pass.SetVector("_Rush",rush);pass.SetTexture("_GrainTex",noise);
             pass.SetMatrix("_Film",vp);pass.SetMatrix("_LightFilm",lightVP);
             cmd.Clear();
+            float twilight=SmoothStep(0,1,InverseLerp(520,910,z))-.66f*SmoothStep(0,1,InverseLerp(1370,1740,z));
+            pass.SetVector("_Vista",new Vector4(.72f*twilight,.72f-.51f*twilight,1-twilight,0));
+            pass.SetVector("_Breeze",new Vector4(.93f,.37f,0,0));
+            PaintClouds(w,h,eye,t,0,true);
             if(bake)
             {
                 cmd.SetRenderTarget(relief);

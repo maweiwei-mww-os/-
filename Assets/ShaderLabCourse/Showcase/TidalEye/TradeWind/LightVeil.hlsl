@@ -35,6 +35,25 @@ float4 sunVeil(Canvas i):SV_Target
         }
         shafts*=_Flare.z*exp2(-length(ray*float2(1.6,1.))*2.95)/16.;
     }
+    // Integrate the illuminated gaps below the deck. The depth stop keeps
+    // the haze behind nearby masts and lets a shaft fall across an island.
+    [branch] if(_CloudBand.y>0. && _Eye.y<_CloudBand.x && _Eye.y>0.)
+    {
+        float2 xy=uv*2.-1.;
+        float3 ray=normalize(_Forward+xy.x*_Right+xy.y*_Up);
+        float range=min(239.,abs(tex2Dlod(_Source,float4(uv,0,0)).a));
+        if(ray.y>0.)range=min(range,(_CloudBand.x-_Eye.y)/max(.001,ray.y));
+        float sunlight=0.;
+        float seed=rnd(floor(i.pos.xy));
+        [unroll] for(int k=0;k<12;k++)
+        {
+            float3 p=_Eye+ray*((k+seed)*range/12.);
+            float open=1.-cloudOcclusion(p);
+            sunlight+=open*open*smoothstep(-1.,4.,p.y);
+        }
+        float phase=pow(saturate(dot(ray,_Disk.xyz)),4.);
+        shafts+=sunlight*(range/2868.)*(.085+.69*phase)*(1.-.72*_Squall.x);
+    }
     // Finite shaft in world space. Clip the cone at the first visible surface,
     // and integrate a short interval around the closest approach of both rays.
     float strength=saturate(_Vista.x+.85*_Squall.x+.32*_Wind.w);

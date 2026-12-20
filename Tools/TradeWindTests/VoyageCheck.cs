@@ -130,6 +130,19 @@ public sealed class VoyageCheck : MonoBehaviour
             yield break;
         }
         Expect(scene.OnLand && !sun.Started,"ready on dry land");
+        float landTime=sun.Time,seaTime=state.Clock;
+        var savedLight=scene.lighting;
+        var savedWeather=scene.weather;
+        scene.ToggleCloudView();
+        yield return Shot("Clouds-Harbour",7);
+        Expect(scene.WatchingClouds && scene.CloudsReady,"volumetric cloud resources");
+        scene.NextCloudView();
+        yield return Shot("Clouds-Inside",4);
+        scene.NextCloudView();
+        yield return Shot("Clouds-Above",4);
+        scene.ToggleCloudView();
+        Expect(!scene.WatchingClouds && scene.OnLand && sun.Time==landTime && state.Clock==seaTime &&
+            scene.lighting==savedLight && scene.weather==savedWeather,"cloud view restores landscape");
         sun.Advance(.5f,0,0,false,false,false,false);
         yield return Shot("19-Dawn");
         scene.SetPortrait(true);
@@ -232,6 +245,14 @@ public sealed class VoyageCheck : MonoBehaviour
         scene.lighting=TidalEye.LightSetting.Noon;
         yield return Shot("01-Port",78);
         Expect(state.CanTour && v.Position==start && v.Speed==0,"manual start");
+        float oldClock=state.Clock;
+        scene.ToggleCloudView();
+        scene.weather=TidalEye.WeatherSetting.Thunder;
+        scene.lighting=TidalEye.LightSetting.Night;
+        yield return Shot("Clouds-Squall",64);
+        scene.ToggleCloudView();
+        Expect(!scene.OnLand && !scene.WatchingClouds && state.Clock==oldClock && v.Position==start &&
+            scene.lighting==TidalEye.LightSetting.Noon && scene.weather==TidalEye.WeatherSetting.Clear,"cloud view restores voyage");
         state.reef.Toggle();
         yield return Shot("30-Reef",84);
         Expect(state.reef.Engaged && state.reef.Wet>.99f && v.Position==start,"dive without moving hull");

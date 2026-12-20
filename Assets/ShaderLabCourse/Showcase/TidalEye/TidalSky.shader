@@ -208,6 +208,36 @@ Shader "Hidden/ShaderLabCourse/TidalEye/Firmament"
             #pragma fragment sunFrag
             ENDHLSL
         }
+        Pass
+        {
+            Name "Cloud radiance"
+            ZTest Always ZWrite Off
+            HLSLPROGRAM
+            #include "TradeWind/Cumulus.hlsl"
+            #pragma vertex skyVert
+            #pragma fragment cloudMarch
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Cloud penumbra"
+            ZTest Always ZWrite Off
+            HLSLPROGRAM
+            #include "TradeWind/Cumulus.hlsl"
+            #pragma vertex skyVert
+            #pragma fragment cloudProjection
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Through the clouds"
+            ZTest Always ZWrite Off
+            HLSLPROGRAM
+            #include "TradeWind/Cumulus.hlsl"
+            #pragma vertex skyVert
+            #pragma fragment cloudComposite
+            ENDHLSL
+        }
     }
     Fallback Off
 }

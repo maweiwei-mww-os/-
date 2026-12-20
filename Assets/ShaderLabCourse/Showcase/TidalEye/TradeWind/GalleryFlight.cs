@@ -92,6 +92,18 @@ namespace ShaderLabCourse.Showcase.TradeWind
         V oldEye;
         Vector2 pointer,pan;
         int dragButton=-1;
+        public void Place(V position,float bearing,float tilt,float field)
+        {
+            Eye=position;yaw=bearing;pitch=tilt;Lens=field;
+            Look=Quaternion.Euler(pitch,yaw,0);
+            Free=true;pan=Vector2.zero;dragButton=-1;
+        }
+        public void CloudView(int index)
+        {
+            if(index==0)Place(new V(-93,7,-67),-13,-12,56);
+            else if(index==1)Place(new V(-82,124,-156),14,-3,66);
+            else Place(new V(-82,191,-110),-17,11,66);
+        }
         public void PointerEvent(Event e)
         {
             if(e.button>1)return;
@@ -120,7 +132,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
             Look=ease>=1?look:Quaternion.Slerp(oldLook,look,f);
             Lens=Lerp(oldLens,k.Lens,f);
         }
-        public void Control(float time,float dt)
+        public void Control(float time,float dt,bool clouds=false)
         {
             var turn=pan*(128f/Max(1,Screen.height));
             pan=Vector2.zero;
@@ -132,7 +144,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
             int y=(Input.GetKey(KeyCode.E)?1:0)-(Input.GetKey(KeyCode.Q)?1:0);
             int z=(Input.GetKey(KeyCode.W)?1:0)-(Input.GetKey(KeyCode.S)?1:0);
             float wheel=Input.mouseScrollDelta.y;
-            if(Input.GetKeyDown(KeyCode.C) && Free)
+            if(!clouds && Input.GetKeyDown(KeyCode.C) && Free)
             {
                 Free=false;oldEye=Eye;oldLook=Look;oldLens=Lens;ease=0;
                 return;
@@ -150,8 +162,9 @@ namespace ShaderLabCourse.Showcase.TradeWind
             Look=Quaternion.Euler(pitch,yaw,0);
             Lens=Clamp(Lens*Exp(-wheel*.066f),20,79);
             float speed=Input.GetKey(KeyCode.LeftShift)?43:Input.GetKey(KeyCode.LeftControl)?3:13;
+            if(clouds)speed*=1.74f;
             var p=Eye+V.ClampMagnitude(Look*new V(x,0,z)+V.up*y,1)*dt*speed;
-            Eye=new V(Clamp(p.x,-290,287),Clamp(p.y,2.15f,179),Clamp(p.z,-263,285));
+            Eye=new V(Clamp(p.x,-290,287),Clamp(p.y,2.15f,clouds?241:179),Clamp(p.z,-263,285));
         }
     }
 }
