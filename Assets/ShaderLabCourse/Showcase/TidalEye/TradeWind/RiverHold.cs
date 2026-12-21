@@ -6,351 +6,394 @@ using V = UnityEngine.Vector3;
 
 namespace ShaderLabCourse.Showcase.TradeWind
 {
-    // The old abbey and the newer watch are built on separate rock needles.
-    // The gap underneath the causeway is a true opening.
+    // Local Z recedes into the cliff. The stair and its retaining walls follow
+    // the same 9:10 rise as the terrain under the old river crossing.
     internal static class RiverHold
     {
-        internal static Mesh Build() => new Mason().Build();
+        internal static Mesh Build() => Build(Matrix4x4.identity,null);
+        internal static Mesh Build(Matrix4x4 site,System.Func<float,float,float> terrain)
+            => new Mason().Build(site,terrain);
 
         sealed class Mason
         {
-            readonly List<V> vertices = new List<V>(52000);
-            readonly List<V> normals = new List<V>(52000);
-            readonly List<Color32> colors = new List<Color32>(52000);
-            readonly List<int> indices = new List<int>(78000);
+            readonly List<V> vertices = new List<V>(98000);
+            readonly List<V> normals = new List<V>(98000);
+            readonly List<Vector2> uv = new List<Vector2>(98000);
+            readonly List<Color32> colors = new List<Color32>(98000);
+            readonly List<int> indices = new List<int>(147000);
             readonly System.Random random = new System.Random(3781);
+            Matrix4x4 site;
+            System.Func<float,float,float> terrain;
+            float Ground(float x,float z)
+            {
+                if(terrain==null)return .9f*z;
+                V p=site.MultiplyPoint3x4(new V(x,0,z));
+                return terrain(p.x,p.z)-p.y;
+            }
             static readonly V X = V.right, Y = V.up, Z = V.forward;
-            static readonly Color Stone = new Color(.645f,.595f,.504f);
-            static readonly Color Lime = new Color(.773f,.722f,.62f);
-            static readonly Color Ash = new Color(.523f,.5f,.45f);
-            static readonly Color Slate = new Color(.214f,.287f,.283f,.7f);
-            static readonly Color Copper = new Color(.57f,.39f,.213f,.7f);
-            static readonly Color Silk = new Color(.505f,.107f,.063f,.7f);
-            static readonly Color Dark = new Color(.087f,.073f,.065f,.7f);
-            static readonly Color Light = new Color(1f,.635f,.217f,.4f);
-            static readonly Color Rock = new Color(.39f,.374f,.331f,.1f);
+            static readonly Color Stone = new Color(.484f,.459f,.416f);
+            static readonly Color Cap = new Color(.593f,.551f,.473f);
+            static readonly Color Dark = new Color(.075f,.071f,.063f,.4f);
+            static readonly Color Rock = new Color(.342f,.331f,.316f,.1f);
+            static readonly Color Lichen = new Color(.271f,.259f,.158f,.7f);
             static Color Tint(Color c,float s) => new Color(c.r*s,c.g*s,c.b*s,c.a);
-            static V Radial(float a) => new V(Sin(a),0,-Cos(a));
-            static V Front(V u) => V.Cross(Y,u);
-            float Rand(float lo,float hi) => Lerp(lo,hi,(float)random.NextDouble());
+            float R(float lo,float hi) => Lerp(lo,hi,(float)random.NextDouble());
 
-            void Face(V a,V b,V c,V d,Color col,float shade=1,bool triangle=false)
+            // Keep the joints aligned in metres on faces of neighbouring blocks.
+            void Face(V a,V b,V c,V d,Color stone,float shade=1,bool tri=false)
             {
                 V n=V.Cross(b-a,c-a).normalized;
-                int i=vertices.Count;
-                vertices.Add(a); vertices.Add(b); vertices.Add(c);
-                normals.Add(n); normals.Add(n); normals.Add(n);
-                colors.Add(Tint(col,shade)); colors.Add(col); colors.Add(col);
-                indices.Add(i); indices.Add(i+1); indices.Add(i+2);
-                if(triangle)return;
-                vertices.Add(d); normals.Add(n); colors.Add(Tint(col,shade));
-                indices.Add(i); indices.Add(i+2); indices.Add(i+3);
-            }
-
-            void Tri(V a,V b,V c,Color col) => Face(a,b,c,a,col,1,true);
-
-            // Origin at centre of base. U is the horizontal tangent of the visible wall.
-            void Block(V p,V u,float width,float h,float depth,Color col,float shade=.83f)
-            {
-                V l=u*(width*.5f), f=Front(u)*(depth*.5f), y=Y*h;
-                V a=p+f-l,b=p+f+l,c=p-f+l,d=p-f-l;
-                Face(a,a+y,b+y,b,col,shade); Face(b,b+y,c+y,c,col,shade);
-                Face(c,c+y,d+y,d,col,shade); Face(d,d+y,a+y,a,col,shade);
-                Face(a+y,d+y,c+y,b+y,col);
-                Face(a,b,c,d,Tint(col,.65f));
-            }
-
-            void Drum(V p,float r,float end,float h,int sides,Color col,float shade=.76f)
-            {
-                float step=2*PI/sides;
-                V q=p+Y*h;
-                for(int i=0;i<sides;i++)
+                int k=vertices.Count;
+                void Add(V p,Color color)
                 {
-                    V a=Radial(step*(i-.5f)),b=Radial(step*(i+.5f));
-                    Face(p+r*a,q+end*a,q+end*b,p+r*b,col,shade);
-                    Tri(q,q+end*b,q+end*a,col);
+                    vertices.Add(p);
+                    normals.Add(n);
+                    colors.Add(color);
+                    uv.Add(Abs(n.y)>.78f ? new Vector2(p.x,p.z) :
+                        new Vector2(Abs(n.x)>Abs(n.z)?p.z:p.x,p.y));
                 }
+                var shadow=Tint(stone,shade);
+                Add(a,shadow);Add(b,stone);Add(c,stone);
+                indices.Add(k);indices.Add(k+1);indices.Add(k+2);
+                if(tri)return;
+                Add(d,shadow);
+                indices.Add(k);indices.Add(k+2);indices.Add(k+3);
+            }
+            void Tri(V a,V b,V c,Color stone) => Face(a,b,c,a,stone,1,true);
+
+            // Taper the external walls toward the ledge. The back stays embedded
+            // in the hillside. Arguments are extents, with z the outermost face.
+            void Ashlar(float left,float right,float bottom,float top,float z,float depth,
+                        Color stone,float batter=0,float inset=0,float shade=.73f)
+            {
+                V a=new V(left,bottom,z),b=new V(right,bottom,z);
+                V c=new V(left+inset,top,z+batter),d=new V(right-inset,top,z+batter);
+                V rear=Z*depth,upper=Z*(depth-batter);
+                Face(a,c,d,b,stone,shade);
+                Face(a+rear,c+upper,c,a,Tint(stone,.88f),shade);
+                Face(b,d,d+upper,b+rear,Tint(stone,.94f),shade);
+                Face(c,c+upper,d+upper,d,stone);
+                Face(b+rear,d+upper,c+upper,a+rear,Tint(stone,.82f),shade);
+                Face(a,b,b+rear,a+rear,Tint(stone,.59f));
             }
 
-            // Ring samples are shared vertically to keep distinct tilted strata and
-            // long fractures, rather than a series of disconnected piles of stone.
-            void Crag(V p,float rx,float rz,float low,int count)
+            // Rotated fragments with an off-centre broken crown. Used both for
+            // scree and for large spalls where the outer courses have collapsed.
+            void Fragment(V p,float size,Color color,float height=.7f)
             {
-                var rim=new V[count];
-                var lip=new float[count];
+                float phi=R(-1.2f,1.2f);
+                V u=new V(Cos(phi),R(-.37f,.34f),Sin(phi))*size;
+                V v=new V(-Sin(phi),R(-.21f,.23f),Cos(phi))*(size*R(.49f,1.2f));
+                V a=p-u-v,b=p+u-v,c=p+u+v,d=p-u+v;
+                V lower=Y*(size*1.52f);
+                V ridge=p+size*(Y*height+X*R(-.7f,.7f)+Z*R(-.41f,.47f));
+                a+=Y*size*R(-.42f,.29f);
+                b+=Y*size*R(-.31f,.32f);
+                c+=Y*size*R(-.4f,.25f);
+                d+=Y*size*R(-.17f,.41f);
+                void Side(V m,V n)
+                {
+                    Face(m-lower,m,n,n-lower,color,.46f);
+                    Tri(m,ridge,n,Tint(color,R(.78f,1.07f)));
+                }
+                Side(a,b);Side(b,c);Side(c,d);Side(d,a);
+            }
+
+            // An actual barrel-vault opening; each wedge has its own recessed
+            // soffit, outer radius and chipped face. The lower gate has fallen.
+            void Vault(float x,float y,float z,float radius,float rise,float trim,
+                       float depth,int count,bool breach=false)
+            {
+                V Rim(int i,float thickness)
+                {
+                    float t=PI*i/count;
+                    return new V(x-Cos(t)*(radius+thickness),y+Sin(t)*(rise+thickness),z);
+                }
+                V back=Z*depth;
                 for(int i=0;i<count;i++)
                 {
-                    V r=Radial(2*PI*(i+Rand(-.26f,.26f))/count)*Rand(.87f,1.11f);
-                    rim[i]=new V(rx*r.x,0,rz*r.z);
-                    lip[i]=Rand(-.11f,.04f);
+                    if(breach && i>count*.24f && i<count*.78f)continue;
+                    float chip=trim*R(.91f,1.08f);
+                    float jut=trim*(i==count/2?.31f:R(-.047f,.13f));
+                    V a=Rim(i,0),b=Rim(i+1,0),c=Rim(i,chip),d=Rim(i+1,chip);
+                    var stone=Tint(Cap,R(.74f,1.04f));
+                    Face(a-jut*Z,c-jut*Z,d-jut*Z,b-jut*Z,stone,.78f);
+                    Face(a-jut*Z,b-jut*Z,b+back,a+back,Tint(stone,.43f));
+                    Face(c-jut*Z,c+back,d+back,d-jut*Z,Tint(stone,.8f));
+                    Face(b+back,d+back,c+back,a+back,Tint(stone,.5f));
+                    Face(a+back,c+back,c-jut*Z,a-jut*Z,Tint(stone,.6f));
+                    Face(b-jut*Z,d-jut*Z,d+back,b+back,Tint(stone,.65f));
                 }
-                float h=p.y-low;
-                V Pt(int i,int j)
+            }
+
+            // Bow slits are splayed in elevation and have deep black reveals
+            // behind their raised sandstone mouldings.
+            void Aperture(float x,float y,float z,float w,float h,float setback)
+            {
+                float r=.5f*w;
+                V l=new V(x-r,y,z),p=l+w*X,t=Y*h,f=-Z*setback;
+                V s=X*(.25f*r);
+                Face(l,l+t,p+t,p,Dark,.7f);
+                var lining=Tint(Stone,.53f);
+                Face(l-s+f,l+t-s+f,l+t,l,lining);
+                Face(p,p+t,p+t+s+f,p+s+f,lining);
+                Face(l-s+f,l,p,p+s+f,Tint(Cap,.72f));
+                Face(l+t,l+t-s+f,p+t+s+f,p+t,Dark);
+                float width=r*1.25f;
+                foreach(int k in new[]{-1,1})
                 {
-                    float t=j==0?0:j==1?.25f:j==2?.32f:j==3?.69f:j==4?.74f:1;
-                    float k=j==0?1.45f:j==1?1.14f:j==2?1.17f:j==3?.98f:j==4?1.04f:.88f;
-                    float offset=Sin(i*3.76f+j*2.56f)*.047f;
-                    return p+rim[i]*(k+offset)+Y*h*(t-1+lip[i]*t)+X*(1-t)*h*.06f;
+                    float a=x+k*width;
+                    Ashlar(Min(a,a+k*.39f),Max(a,a+k*.39f),y,y+h,z-setback,setback+.7f,Stone);
                 }
-                Color tint=Tint(Rock,Rand(.85f,1.15f));
-                for(int i=0;i<count;i++)
+                Ashlar(x-width-.53f,x+width+.53f,y+h,y+h+.55f,z-setback-.08f,setback+1,Cap);
+            }
+
+            // A continuous series of substantial weathered coping
+            // blocks, interrupted by missing courses and pockets of vegetation.
+            void Coping(float a,float b,float y,float z,float depth)
+            {
+                int count=CeilToInt((b-a)/2.8f);
+                float width=(b-a)/count;
+                for(int j=0;j<count;j++)
                 {
-                    int b=(i+1)%count;
-                    var col=Tint(tint,Rand(.68f,1.15f));
-                    for(int j=0;j<5;j++)
+                    float x=a+j*width;
+                    if(R(0,1)<.17f)continue;
+                    float h=R(.65f,1.29f);
+                    Ashlar(x,x+width-.04f,y-.17f,y+h,z-R(.21f,.76f),depth,Tint(Cap,R(.71f,.98f)),.25f,.04f);
+                    if(R(0,1)<.29f)Fragment(new V(x+width*.51f,y+h,z+.71f),R(.6f,1.54f),Lichen,.43f);
+                }
+            }
+
+            // Battered fins cast long narrow shadows down the wall. Their tops
+            // fall at different heights where the outer limestone has flaked off.
+            void Rib(float x,float floor,float high,float z,float width,float jut,Color color)
+            {
+                float h=high-floor,w=width*.5f;
+                Ashlar(x-w,x+w,floor,high,z-jut,jut+4,color,jut*.68f,w*.375f,.48f);
+                float split=floor+R(.25f,.48f)*h;
+                Ashlar(x-w*1.17f,x+w*1.17f,floor-.14f,split,z-jut-1.94f,jut+3,
+                       Tint(color,.86f),jut*.32f+1.74f,w*.29f,.49f);
+                if(R(0,1)>.23f)
+                    Ashlar(x-w*.73f,x+w*.73f,high-.09f,high+R(.42f,1.23f),z-jut*.32f-.29f,jut*.35f+1,Cap,.37f);
+                else Fragment(new V(x,high,z-.63f),w*.72f,color);
+            }
+
+            void Bay(float a,float b,float z,float top,float floor,bool keep=false)
+            {
+                float x=.5f*(a+b),w=b-a;
+                Color body=Tint(Stone,R(.84f,1.14f));
+                Ashlar(a-.09f,b+.09f,floor,top,z,37,body,0,0,.5f);
+                // Deep vertical fall of shadow at the root of the buttress.
+                Rib(a,floor-3,top-R(3,13),z,R(4.6f,6.8f),R(6.1f,9.9f),Tint(body,1.06f));
+                bool tall=top>floor+49;
+                if(tall)
+                {
+                    float spring=keep?top-25:top-R(12,19);
+                    float height=R(4.9f,8.45f);
+                    Aperture(x,spring,z-.08f,keep?2.38f:R(1.22f,2.12f),height,keep?1.3f:.64f);
+                    if(keep)
                     {
-                        var c=Tint(col,j==1||j==3?.74f:1);
-                        V a0=Pt(i,j),a1=Pt(i,j+1),b0=Pt(b,j),b1=Pt(b,j+1);
-                        Tri(a0,a1,b1,c);
-                        Tri(a0,b1,b0,Tint(c,Rand(.93f,1.07f)));
+                        Aperture(x,top-8,z-.08f,1.66f,3.78f,.65f);
+                        Ashlar(a-.28f,b+.28f,top-11,top-9.16f,z-.69f,4,Tint(body,.93f));
                     }
-                    Tri(p,Pt(b,5),Pt(i,5),tint);
+                    if(R(0,1)<.83f)
+                    {
+                        float head=spring-R(5,11);
+                        float h=Min(25,head-floor-12);
+                        if(h>5)Aperture(x-.5f,head-h,z-.11f,R(2.37f,3.43f),h,.88f);
+                    }
+                }
+                // Select missing facing stones in patches, expose a few roots
+                // and leave some of the upper walk collapsed into scree.
+                for(int j=0;j<7;j++)
+                {
+                    int side=R(0,1)>.5f?1:-1;
+                    float l=x+side*w*.313f;
+                    float y=R(floor+9,top-5);
+                    float size=R(.41f,1.65f);
+                    Ashlar(l-size,l+size,y,y+R(.6f,1.91f),z-R(.09f,.36f),1,
+                           Tint(Stone,R(.5f,1.21f)),0,.06f);
+                }
+                if(R(0,1)<.64f)
+                    Ashlar(a,b,top-2.8f,top-1.94f,z-.52f,1.37f,Tint(Cap,.83f));
+                Coping(a,b,top,z,4);
+                for(int j=0;j<5;j++)
+                {
+                    float u=R(a,b);
+                    Fragment(new V(u,top-.2f,z+R(1,8)),R(.8f,2.29f),R(0,1)>.4f?Rock:Lichen);
                 }
             }
 
-            // Lancet windows with bevelled reveals. The dark pane sits just clear
-            // of the wall plane and the surrounding masonry projects outwards.
-            void Lancet(V p,V u,float w,float h,bool lit,bool tracery=false)
+            const float GateX=-19;
+            static float StairX(float z)=>Lerp(3,GateX,InverseLerp(16,87,z));
+            static float StairY(float z)=>.9f*z+8.1f;
+
+            void Stairs()
             {
-                V f=Front(u), v=u*w*.5f, y=Y*(h-w*.64f);
-                p+=f*.055f;
-                var glass=lit?Light:Dark;
-                Face(p-v,p+y-v,p+y+v,p+v,glass,.6f);
-                Tri(p+y-v,p+Y*h,p+y+v,glass);
-                V outwards=f*Min(.43f,w*.24f);
+                // Each landing takes up some of the total run of a flight.
+                // The side stones are lost along the broken stretches.
+                for(int flight=0;flight<6;flight++)
+                {
+                    const int steps=37;
+                    const float run=18;
+                    float start=-10+run*flight;
+                    float width=flight<2?6.17f:7.35f;
+                    float dz=(run-1.82f)/steps;
+                    // The outside cheeks follow the grade and bind the
+                    // individual treads, with one side largely washed away.
+                    for(int side=-1;side<=1;side+=2)
+                    {
+                        V a=new V(StairX(start)+(width+.63f)*side,StairY(start),start);
+                        V b=new V(StairX(start+run)+(width+.63f)*side,StairY(start+run),start+run);
+                        float sink=(flight==1 && side<0)?2.4f:.26f;
+                        V edge=X*side*1.38f,low=Y*14;
+                        a-=Y*sink;b-=Y*sink;
+                        Face(a-low,a,b,b-low,Tint(Stone,.76f),.49f);
+                        Face(a-edge,b-edge,b,a,Stone);
+                        Face(a-low,a,a-edge,a-edge-low,Tint(Stone,.66f),.6f);
+                    }
+                    for(int j=0;j<=steps;j++)
+                    {
+                        float z=start+j*dz;
+                        float y=StairY(start)+run*.9f*j/steps;
+                        float x=StairX(z),depth=j==steps?1.87f:dz+.062f;
+                        float eroded=flight==1 || flight==4?1.23f:.49f;
+                        float a=x-width+R(-.06f,eroded),b=x+width-R(-.06f,eroded);
+                        Color stone=Tint(Stone,R(.76f,1.09f)*Lerp(.65f,1,InverseLerp(0,9,y)));
+                        Ashlar(a,b,y-17,y+R(0,.068f),z,depth,stone,0,0,.66f);
+                        if(j<steps && j%3==0)
+                        {
+                            for(int side=-1;side<=1;side+=2)
+                            {
+                                float foot=x+side*width;
+                                if((j+flight)%9==0 || (flight==1 && j>18 && side<0))
+                                {
+                                    Fragment(new V(foot,y-.19f,z),R(.41f,1.09f),Rock);
+                                    continue;
+                                }
+                                float h=y+R(1.42f,2.56f);
+                                Ashlar(foot-1.03f,foot+1.03f,y-15,h,z-.07f,1.73f,
+                                       Tint(Stone,R(.74f,1)),.17f,.18f);
+                                if(j%2==0)
+                                    Ashlar(foot-1,foot+1,h-.05f,h+.33f,z,1.77f,Cap);
+                            }
+                        }
+                        if(R(0,1)<.31f)
+                            Fragment(new V(x+R(-width,width),y+.09f,z+.24f),R(.14f,.49f),Rock);
+                    }
+                }
+                // Surviving lower gate over the second landing.
+                float lower=25,door=StairX(lower);
                 for(int i=-1;i<=1;i+=2)
                 {
-                    V a=p+v*i,b=p+outwards+v*(i*1.32f);
-                    Face(a,a+y,b+y,b,Tint(Stone,.61f),.65f);
-                    Face(a+y,p+Y*h,p+Y*(h+w*.24f)+outwards,b+y,Lime,.7f);
+                    float x=door+9.15f*i;
+                    Ashlar(x-2.52f,x+2.52f,11,40,lower,7.15f,Stone,.31f,.25f);
+                    Ashlar(x-2.82f,x+2.82f,39.6f,40.43f,lower-.38f,8.15f,Cap);
                 }
-                Face(p-v,p+v,p+outwards+v*1.32f,p+outwards-v*1.32f,Lime);
-                if(tracery)
+                Vault(door,40.4f,lower,6.92f,7,2.57f,6.73f,19,true);
+                for(int j=0;j<79;j++)
                 {
-                    Block(p+f*.1f,u,.17f*w,h-.35f*w,.29f,Stone);
-                    Block(p+y*.68f+f*.1f,u,w,w*.105f,.29f,Stone);
-                }
-            }
-
-            void Pennon(V p,float size)
-            {
-                Drum(p,size*.037f,size*.019f,size*1.65f,5,Copper);
-                V Fold(float t) => p+size*new V(-1.88f*t,1.48f-.28f*t+.057f*Sin(9*t),.2f*Sin(11*t)+.18f*t);
-                for(int i=0;i<10;i++)
-                {
-                    float a=i*.1f,b=a+.1f;
-                    V u=Fold(a),v=Fold(b);
-                    Face(u-Y*(size*(.68f-.59f*a)),u,v,v-Y*(size*(.68f-.59f*b)),Silk,.73f);
+                    float z=R(-8,104),sz=R(.38f,2.96f);
+                    float x=StairX(z)+(R(0,1)<.5f?1:-1)*R(8.6f,17.9f);
+                    float y=Ground(x,z)+sz*R(.13f,.72f);
+                    Fragment(new V(x,y,z),sz,R(0,1)<.46f?Stone:Rock);
                 }
             }
 
-            // Split-tail standards hang from the high walk, with a narrow braid
-            // and a hammered bronze bar at the top.
-            void Standard(V p,V u,float w,float height)
+            void Gate()
             {
-                V f=Front(u);
-                Block(p,u,w*1.34f,.24f,.32f,Copper);
-                for(int j=0;j<8;j++)
+                const float z=96,r=10.6f,spring=111;
+                // The stair disappears into shadow behind the opening.
+                float outer=r+8;
+                Face(new V(GateX-r,87,z+11),new V(GateX-r,123,z+11),
+                     new V(GateX+r,123,z+11),new V(GateX+r,87,z+11),Dark);
+                for(int side=-1;side<=1;side+=2)
                 {
-                    V Fold(int i) => p+u*(w*(i*.125f-.5f))+f*(Sin(i*1.54f)*.12f);
-                    V Tail(int i) => Fold(i)-Y*(height-((4-Abs(i-4))*.15f*w))+f*.32f;
-                    Face(Tail(j),Fold(j),Fold(j+1),Tail(j+1),j==0||j==7?Copper:Silk,.7f);
+                    float mid=GateX+(r+4)*side;
+                    Ashlar(mid-4,mid+4,60,spring,z,21,Stone,0,0,.48f);
+                    Ashlar(mid-4.44f,mid+4.44f,spring-1.57f,spring,z-.84f,11.4f,Cap);
+                    float x=GateX+(outer+.5f)*side;
+                    Rib(x,61,120+9*side,z+2,6,5.1f,Stone);
+                }
+                Vault(GateX,spring,z-.6f,r,11.2f,3.7f,11.8f,21);
+                for(int j=0;j<29;j++)
+                {
+                    float x=R(-r-3,r+3);
+                    float y=spring+14.7f*Sqrt(Max(0,1-x*x/204.5f));
+                    Fragment(new V(GateX+x,y,z+R(1.3f,8.52f)),R(.69f,2.43f),R(0,1)<.38f?Lichen:Stone,.43f);
                 }
             }
 
-            // Sloped skirts undercut the walk, keeping the skyline broken into
-            // highlights even in shadow. A zero roof leaves the tower open.
-            void Tower(V p,float r,float h,float roof,int n,bool standard=false)
+            // A diagonal fracture has sheared through the western watch. The
+            // surviving course ends in offset blocks with its rubble core bare.
+            void Breach(float x,float y,float z,float fall)
             {
-                Color stone=Tint(Stone,Rand(.93f,1.1f));
-                V q=p+h*Y;
-                Drum(p,r*1.24f,r,.24f*h,n,Ash,.53f);
-                Drum(p+Y*(.24f*h),r,r,.76f*h,n,stone,.71f);
-                Drum(p+Y*(.24f*h),r*1.075f,r*1.055f,r*.11f,n,Lime);
-                Drum(q-Y*(.41f*r),r,1.16f*r,.35f*r,n,stone,.52f);
-                Drum(q-Y*(.06f*r),1.18f*r,1.18f*r,.14f*r,n,Lime);
-                float width=2*r*Sin(PI/n), face=r*Cos(PI/n);
-                float arch=Min(.33f*h,1.21f*r);
-                for(int i=0;i<n;i++)
+                const int steps=11;
+                const float dx=2.45f;
+                for(int j=0;j<steps;j++)
                 {
-                    V outDir=Radial(i*PI*2/n),u=V.Cross(outDir,Y);
-                    V top=q+outDir*face;
-                    Lancet(top-Y*(.53f*r+arch),u,width*.41f,arch,Rand(0,1)<.21f,r>6);
-                    if(r>8 && (i==1 || i==n-1))
-                        Standard(top-Y*(.53f*r+arch+.81f)+outDir*.75f,u,width*.47f,h*.34f);
-                    if(h>r*4.65f)
-                        Lancet(top-Y*(.56f*h),u,width*.22f,.6f*r,false);
-                    if(r>4.5f)
+                    float a=x+dx*j,b=a+dx;
+                    float t=j/(steps-1f);
+                    float cap=y+fall*(1-t)+R(.37f,2.18f);
+                    float face=z+R(-.36f,.61f);
+                    Ashlar(a,b+.02f,y-.37f,cap,face,12,Tint(Stone,R(.78f,1.04f)));
+                    for(int k=0;k<4;k++)
                     {
-                        V corner=outDir*face+u*(width*.5f);
-                        V side=V.Cross(corner.normalized,Y);
-                        Block(p+corner,side,.146f*r,h-.21f*r,.17f*r,stone,.52f);
-                        Block(q+corner-Y*(.34f*r),side,.19f*r,.32f*r,.29f*r,Lime);
-                    }
-                    if(roof<=0)
-                    {
-                        Block(q+outDir*(face*1.09f),u,width*1.17f,.66f,.8f,stone);
-                        Block(q+outDir*(face*1.09f)+Y*.63f,u,width*.59f,1.09f,.86f,Lime);
+                        float size=R(.69f,1.46f);
+                        Fragment(new V(a+R(.27f,dx),cap,face+R(.75f,6)),size,k==0?Lichen:Rock);
                     }
                 }
-                if(roof>0)
-                {
-                    Drum(q,r*1.25f,r*.88f,roof*.14f,n,Slate);
-                    Drum(q+Y*(roof*.14f),r*.88f,.17f,roof*.86f,n,Slate,1.19f);
-                    Drum(q+Y*(roof*.85f),.16f*r,.1f,roof*.21f,n,Copper);
-                }
-                if(standard)Pennon(q+Y*roof,Min(4.4f,.72f*r));
             }
 
-            void Hall(V p,float w,float h,float depth,float roof,int bays)
+            void Curtain()
             {
-                V q=p+Y*h;
-                Block(p,X,w,h,depth,Stone,.58f);
-                Block(q-Y*.63f,X,w+1,.62f,depth+1,Lime);
-                for(int i=-1;i<=1;i+=2)
+                // Beside the stair gate two distinct heights of masonry survive.
+                // Each course follows the old quarry ledge, offset in plan.
+                float[] heights={119,135,137,136,112,111,102,124,116,111,110,109,
+                                  131,142,145,166,165,151,149,144,134,114,103};
+                float[] depth={117,115,114,112,111,111,111,116,118,119,120,121,
+                                103,104,104,94,94,104,104,105,108,111,113};
+                for(int i=0;i<heights.Length;i++)
                 {
-                    V a=q+Z*(i*depth*.5f);
-                    Tri(a+X*(i*w*.5f),a+Y*roof,a-X*(i*w*.5f),Stone);
-                    Lancet(a+Y*(roof*.12f),X*(-i),w*.13f,roof*.48f,false,true);
-                    V front=p+Z*(i*depth*.5f);
-                    for(int j=-1;j<=1;j++)
-                        Lancet(front+X*(j*w*.24f)+Y*(h*.23f),X*(-i),w*.138f,h*(j==0?.76f:.58f),j==0,true);
-                    V side=p+X*(i*w*.5f);
-                    for(int j=0;j<=bays;j++)
+                    const float bay=13.8f;
+                    float a=-156+i*bay;
+                    float z=depth[i];
+                    bool tower=i==15 || i==16;
+                    Bay(a,a+bay,z,heights[i],z*.9f-18,tower);
+                    if(i==3 || i==16)
                     {
-                        V buttress=side+Z*(depth*(j/(float)bays-.5f));
-                        Block(buttress,Z,1.16f,h*.89f,2.1f,Lime,.55f);
-                        Block(buttress,Z,1.33f,h*.4f,3.7f,Ash);
-                        if(j<bays)
-                            Lancet(buttress+Z*(depth/(2*bays))+Y*(h*.21f),Z*i,depth*.4f/bays,h*.63f,j%3==1);
-                    }
-                    V eave=q+X*(i*(w*.5f+.82f))-Y*.45f,ridge=q+Y*(roof+.5f);
-                    V run=Z*(i*(depth*.5f+.65f));
-                    Face(eave-run,ridge-run,ridge+run,eave+run,Slate,.72f);
-                }
-                Block(q+Y*(roof+.16f),X,.61f,.49f,depth+1.8f,Copper);
-            }
-
-            void Wall(V a,V b,float h,float depth,bool broken=false)
-            {
-                float w=(b-a).magnitude;
-                V u=(b-a)/w,p=(a+b)*.5f;
-                Block(p,u,w,h,depth,Ash,.51f);
-                Block(p+Y*(h-.82f),u,w,.81f,depth+.79f,Stone);
-                int n=CeilToInt(w/3);
-                for(int i=0;i<n;i++)
-                {
-                    V start=a+u*((i+.5f)*w/n);
-                    if(i%3==1)Block(start,u,1.65f,h-.25f,depth+2.13f,Stone,.51f);
-                    if(!broken||Rand(0,1)>.44f)
-                        Block(start+Y*h,u,w/n*.59f,broken?Rand(.25f,1.47f):1.42f,depth*.8f,Stone);
-                }
-            }
-
-            // The causeway is a true opening visible from either side of the river.
-            void Bridge(V p,float r)
-            {
-                const int count=22;
-                V rim=Z*3.16f;
-                V Arc(int i,float radius) => p+new V(-Cos(i*PI/count),Sin(i*PI/count),0)*radius;
-                for(int i=0;i<count;i++)
-                {
-                    V a=Arc(i,r),b=Arc(i+1,r),c=Arc(i,r+1.38f),d=Arc(i+1,r+1.38f);
-                    V t=new V(c.x,p.y+r+2.25f,p.z),s=new V(d.x,t.y,p.z);
-                    Face(a-rim,b-rim,b+rim,a+rim,Tint(Ash,.47f));
-                    for(int j=-1;j<=1;j+=2)
-                    {
-                        V z=rim*j;
-                        V left=j<0?a:b,right=j<0?b:a;
-                        V start=j<0?c:d,end=j<0?d:c;
-                        Face(left+z,start+z,end+z,right+z,Tint(Lime,Rand(.77f,1.05f)),.56f);
-                        Face(start+z,(j<0?t:s)+z,(j<0?s:t)+z,end+z,Ash);
+                        Rib(a+bay,z*.9f-21,heights[i]-4,z,6.7f,9.3f,Tint(Stone,1.13f));
                     }
                 }
-                V deck=p+Y*(r+2.16f);
-                Block(deck,X,r*2+9,.74f,7.19f,Lime);
-                for(int j=-1;j<=1;j+=2)
+                Breach(-100.8f,110.85f,110.88f,19.6f);
+                Breach(78.6f,148.96f,104.22f,12.4f);
+                // Long open talus and collapse piles break up the bedrock contact.
+                for(int j=0;j<820;j++)
                 {
-                    Block(deck+rim*j,X,r*2+9,1.74f,.71f,Stone);
-                    Block(p+X*((r+2)*j)-Y*32,X,5.15f,34,8.61f,Ash,.58f);
+                    float x=R(-156,157),z=R(-1,115);
+                    if(Abs(x-StairX(z))<16)continue;
+                    float seam=.5f+.5f*Sin(x*.12f+z*.043f);
+                    float size=R(.44f,1.18f)+Pow(R(0,1),3)*(1.5f+3.7f*seam);
+                    V p=new V(x,Ground(x,z)+size*R(.13f,.72f),z);
+                    Fragment(p,size,R(0,1)<.15f?Stone:Rock,R(.4f,1.61f));
+                    if(R(0,1)<.21f)
+                        Fragment(p+Y*size*.63f,size*.73f,Lichen,.45f);
                 }
             }
 
-            internal Mesh Build()
+            internal Mesh Build(Matrix4x4 transform,System.Func<float,float,float> height)
             {
-                Crag(new V(18,2,3),38,35,-49,42);
-                Crag(new V(-46,13,-3),13,19,-49,21);
-                Crag(new V(12,20,6),24,22,-33,34);
-                Crag(new V(43,6,6),14,24,-38,19);
-                for(int i=0;i<29;i++)
-                {
-                    V pos=Radial(i*2*PI/29);
-                    var x=new V(17+pos.x*35,Rand(-15,3),3+pos.z*31);
-                    Crag(x,Rand(3,8),Rand(3,8),-47,9);
-                }
-                Crag(new V(-52,2,-17),6,9,-46,10);
-                Crag(new V(-42,5,12),8,8,-46,11);
-
-                // Detached western bell tower. The access bridge reaches the first
-                // enclosed courtyard at the shoulder of the upper crag.
-                Bridge(new V(-28,6,-7),11.75f);
-                Tower(new V(-46,7,-6),8.53f,37,17.1f,10,true);
-                Tower(new V(-51,10,3),4.4f,20,0,8);
-                Tower(new V(-41,9,1),3.45f,30,9.5f,8);
-                Tower(new V(-10,-4,-7),6.5f,36,0,10);
-
-                // Outer ward and broken curtain.
-                V[] outer={new V(-15,-8,-8),new V(-3,-8,-24),new V(22,-8,-30),
-                           new V(43,-8,-21),new V(52,-8,-6),new V(51,-8,18),
-                           new V(33,-8,33),new V(2,-8,30),new V(-13,-8,18),new V(-15,-8,-8)};
-                for(int i=1;i<outer.Length;i++)
-                {
-                    Wall(outer[i-1],outer[i],14,3.1f,i<3||i>6);
-                    Tower(outer[i],i==3?6.6f:4.76f,Rand(18,23),i==5||i==3?9:0,8);
-                }
-                // Water gate and the stair cut into the lower buttress.
-                Block(new V(12,-12,-28),X,12,22,10,Ash,.44f);
-                Lancet(new V(12,-6,-33),X,5.7f,12.5f,false);
-                Block(new V(12,9,-28),X,13.43f,1.42f,11.24f,Lime);
-                for(int i=0;i<24;i++)
-                    Block(new V(11.6f-i*.77f,-18,-35.4f),X,.77f,12.25f-i*.28f,5,Ash);
-                Tower(new V(5,-10,-30),3.3f,24,0,8);
-                Tower(new V(19,-10,-30),3.7f,28,8,8);
-                Hall(new V(38,1,-4),12,16,23,8,5);
-                Tower(new V(41,0,10),5.2f,31,0,9);
-
-                // The abbey and its lantern. Lower slopes are deliberately denser
-                // on the eastern side, preserving the outline of the bridge arch.
-                Drum(new V(12,4,5),23.8f,22,17,12,Stone,.52f);
-                Drum(new V(12,20,5),22.74f,22.74f,1.47f,12,Lime);
-                Hall(new V(5,20,-2),16,21,24,12,5);
-                Tower(new V(-4,16,-12),3.39f,28,8.76f,8);
-                Tower(new V(14,16,-12),4.13f,24,0,8);
-                Tower(new V(24,13,-5),6.04f,36,16,10);
-                Tower(new V(12,20,10),14.06f,44,0,10);
-                Tower(new V(1,24,11),5.4f,41,15,8);
-                Tower(new V(23,23,15),4.8f,44,0,8,true);
-                Tower(new V(13,56,10),8.38f,36,23,10,true);
-                Tower(new V(20,59,6),2.84f,25,10,8);
-                Tower(new V(9,57,2),3.15f,18,0,8);
-
-                // Each pier has its own footing, even where cliff erosion has
-                // taken a bite out of the edge of the main outcrop.
-                for(int i=1;i<outer.Length;i++)
-                {
-                    var a=outer[i-1];
-                    var b=outer[i];
-                    Crag(b+Y*2,7,7,-46,9);
-                    Crag((a+b)*.5f+Y*2,10,10,-46,11);
-                }
-                Crag(new V(7,-12,-33),11,7,-46,13);
-                Crag(new V(-4,-16,-34),6,6,-46,8);
-
-                var mesh=new Mesh{name="Westreach / abbey of the watch",hideFlags=HideFlags.HideAndDontSave};
+                site=transform;
+                terrain=height;
+                Stairs();
+                Gate();
+                Curtain();
+                var mesh=new Mesh{name="High river / flood stair",hideFlags=HideFlags.HideAndDontSave};
                 if(vertices.Count>65535)mesh.indexFormat=IndexFormat.UInt32;
                 mesh.SetVertices(vertices);
                 mesh.SetNormals(normals);
                 mesh.SetColors(colors);
+                mesh.SetUVs(0,uv);
                 mesh.SetTriangles(indices,0);
                 mesh.UploadMeshData(true);
                 return mesh;

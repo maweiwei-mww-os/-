@@ -57,6 +57,50 @@ namespace ShaderLabCourse.Showcase.TradeWind
             return clip;
         }
 
+        AudioClip[] strokes;
+        int lastStroke;
+        // Bubbles trapped by a blade produce short pitched transients. The
+        // broader rustling bed decays as the water closes over the blade.
+        public void Oar(float strength)
+        {
+            if(!playing || onLand || disposed)return;
+            if(strokes==null)
+            {
+                strokes=new AudioClip[3];
+                for(int n=0;n<3;n++)
+                {
+                    var samples=new float[Rate*2];
+                    var rng=new System.Random(231+n);
+                    float R()=>(float)rng.NextDouble();
+                    for(int ch=0;ch<2;ch++)
+                    {
+                        float low=0,mid=0,high=0;
+                        for(int j=0;j<Rate;j++)
+                        {
+                            float t=j/(float)Rate,x=R()*2-1;
+                            low+=.04f*(x-low);mid+=.23f*(x-mid);high+=.63f*(x-high);
+                            float swirl=Exp(-4.1f*t)*(.8f+.2f*Sin(53*t+n)+.16f*Cos(29*t+ch));
+                            samples[2*j+ch]=Min(1,t*69)*Min(1,12*(1-t))*
+                                (swirl*(.96f*mid+.6f*low)+.48f*Exp(-12*t)*(high-mid));
+                        }
+                        for(int k=0;k<135;k++)
+                        {
+                            float f=290+2270*R(),start=.01f+.54f*Pow(R(),2);
+                            float gain=(.017f+.06f*R())*Exp(-3.1f*start);
+                            for(int j=0;j<760;j++)
+                            {
+                                float t=j/(float)Rate;
+                                samples[2*(RoundToInt(start*Rate)+j)+ch]+=gain*Min(1,980*t)*Exp(-117*t)*Sin(2*PI*f*t*(1+3*t));
+                            }
+                        }
+                    }
+                    strokes[n]=Bake("Ash oars "+n,samples,2);
+                }
+            }
+            signals.pitch=.89f+.14f*strength;
+            signals.PlayOneShot(strokes[lastStroke++%strokes.Length],.21f*strength);
+        }
+
         // Low, middle and upper bands of independent noise in each ear.
         // Rain adds irregular impacts on the deck, rather than raising the wind bed.
         AudioClip Bed(Layer layer,float seconds)

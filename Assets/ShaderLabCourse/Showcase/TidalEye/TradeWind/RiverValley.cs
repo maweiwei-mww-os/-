@@ -9,40 +9,71 @@ namespace ShaderLabCourse.Showcase.TradeWind
     // Metres, Y up. Navigation, banks and the planted forest share one continuous river.
     internal sealed class RiverValley
     {
-        public readonly Mesh ground, firs, stones, birds;
-        public readonly Texture2D needles;
-        public readonly Matrix4x4 keep = Matrix4x4.TRS(new V(113,36,411),Quaternion.Euler(0,18,0),V.one);
-        public const float Start=-159,End=1440;
+        public readonly Mesh ground, trees, stones, birds, bank;
+        public readonly Texture2D leaves;
+        public readonly Matrix4x4 keep = Matrix4x4.TRS(new V(-115,0,524),Quaternion.Euler(0,-70,0),V.one);
+        public const float Start=-159, End=1440;
         static float N(float x,float z)=>PerlinNoise(x+134.37f,z+86.91f)-.475f;
         static float S(float a,float b,float v)=>SmoothStep(0,1,InverseLerp(a,b,v));
         static float Hump(float x)=>Exp(-x*x);
-        public static float Axis(float z)=>36*Sin(z*.0073f)-48*Sin(z*.00395f)+90*S(620,1100,z);
-        public static float Width(float z)=>84+16*Sin(z*.017f)+19*Sin(z*.008f+.4f)+27*Hump((z-1200)/160);
-        // At the narrows the shoulder of bare rock rises directly from the water.
-        static float Height(float x,float z)
+
+        // West is a long fault scarp, east is a gravel fan. The opening is wide
+        // enough to see the wall in profile before the channel swings behind it.
+        static float West(float z)
         {
-            float bank=Abs(x-Axis(z))-Width(z)+12*N(z*.033f,x*.022f)+19*N(.009f*x,.013f*z);
-            float end=Max(-z-245,z-1520);
-            float d=Max(bank,end);
-            float foot=S(-3,95,d);
-            float high=S(240,1130,d);
-            float spur=Hump((x-113)/81)*Hump((z-411)/84);
-            float f=N(x*.004f,z*.005f);
-            float steep=.29f+S(-.16f,.34f,f)*.70f;
-            steep+=1.22f*Hump((z-158)/91)*S(-42,-135,x);
-            steep+=1.38f*Hump((z-785)/105)*S(90,171,x);
-            float side=Min(d,285)*steep*(1-.39f*Hump((z-538)/211)*S(171,311,x));
-            float u=x+64*N(x/157,z/194),v=z+59*N(z/236,x/129);
-            float folded=Abs(N(u*.0018f,v*.0018f));
-            float ice=1-.89f*folded-.41f*Abs(N(u*.0043f,v*.0043f))-.19f*Abs(N(u*.0082f,v*.0082f));
-            float crown=Hump((x+300)/570)*Hump((z-2610)/440)+.65f*Hump((x-560)/335)*Hump((z-2350)/363);
-            float ranges=97+ice*(491+462*crown+485*N(x/764,z/942))+138*N(z/262,x/321);
-            float ridges=70*N(u/78,v/111)+25*N(x/31,z/44)+8*N(x/11,z/13);
-            float shore=Lerp(d*.26f,side+foot*(ridges+22*f),S(-3,51,d));
-            shore=Lerp(shore,ranges+.74f*ridges,high);
-            shore=Lerp(shore,16+9*spur+Min(0,d),S(.32f,.70f,spur));
-            if(d>0)shore=Max(shore,Min(11,.18f*d));
-            return shore+1.63f*N(x/4,z/4);
+            float wall=-115+(z-524)*.36397f;
+            float edge=-78-33*Sin(z*.0105f)+58*Sin(z*.0048f)-61*Hump((z-232)/122);
+            return Lerp(edge,wall,S(95,350,z)*S(944,696,z));
+        }
+        static float East(float z)=>95-26*Sin(z*.0157f+.55f)+71*Sin(z*.0047f-.4f)+65*Hump((z-916)/174);
+        static float Bar(float z)=>Max(0,East(z)-(38+.018f*Abs(z-195)))*Hump((z-195)/88);
+        public static float Axis(float z)=>(West(z)+East(z)-Bar(z))*.5f;
+        public static float Width(float z)=>Max(38,(East(z)-Bar(z)-West(z))*.5f);
+
+        internal static float Height(float x,float z)
+        {
+            float w=West(z)-x,e=x-East(z);
+            float margin=Max(w,e);
+            float d=Max(margin,Max(-z-198,z-1490));
+            d+=10*N(z*.023f,x*.016f)+4*N(x*.128f,z*.095f);
+            float bar=e+Bar(z)+5*N(z*.053f,x*.037f);
+            float spit=Min(2.7f,.047f*bar)+.47f*N(x/7,z/9)+.73f*N(z/38,x/48);
+            float apron=Bar(z)>1?spit:-4;
+            if(d< -6)return Max(-4,apron);
+            float far=S(690,1550,d);
+            float u=x+(83-49*far)*N(x/300,z/238),v=z+(95-43*far)*N(z/434,x/235);
+            float f=N(u*.0023f,v*.0025f);
+            float rib=Abs(N((u+v*.26f)/111,v/318));
+            float r=54*N(u/96,v/101)+21*N(x/34,z/42)+7*N(x/11,z/13)+2.4f*N(z/6,x/4);
+            float high=S(213,1570,d);
+            float ridges=.44f-Abs(N(u*.0012f,v*.0014f))+.24f*N(u*.0027f,v*.003f);
+            float slope=.29f+.34f*f+.42f*rib;
+            float wall=(.39f+.61f*Hump((z-440)/348))*(1-S(360,980,d));
+            float west=slope+wall;
+            float east=Max(.067f,slope*.49f)+.081f*Hump((z-1050)/248);
+            float scarp=S(-108,110,w-e);
+            float side=Min(660,d)*Lerp(east,west,scarp);
+            float summit=394+442*ridges+578*f+214*N(u/480,v/610)+
+                          276*Hump((x-530)/650)*Hump((z-3160)/565);
+            float land=Lerp(side,summit,high)+S(6,77,d)*(r+55*(.27f-rib))*(1-.73f*far);
+            land*=1-.29f*Hump((x-227)/508)*Hump((z-2635)/336);
+            float saddle=S(1250,1990,z)*S(3180,2270,z)*Hump((x-88)/690);
+            land*=1-.51f*saddle;
+            // Keep the watch attached to a continuous inclined bed of rock.
+            float localX=.34202f*(x+115)+.93969f*(z-524);
+            float localZ=-.93969f*(x+115)+.34202f*(z-524);
+            float terrace=S(315,160,Abs(localX))*S(370,186,localZ)*S(-26,0,localZ);
+            float folded=10*N((localX-.56f*localZ)*.089f,localZ*.06f)+.57f*r;
+            float stairMask=S(45,19,Abs(localX+9));
+            land=Lerp(land,localZ*.9f+Lerp(folded,Clamp(.14f*r,-4.3f,3.6f),stairMask),terrace);
+            float shoal=Hump((z-248)/126)+.65f*Hump((z-1160)/173);
+            float beach=Lerp(.154f-.113f*shoal,.29f,scarp);
+            float coast=d*beach+1.1f*N(x*.13f,z*.095f)+.34f*N(x*.43f,z*.42f);
+            float rise=S(1,Lerp(32+43*shoal,16,scarp),d);
+            float lip=land*.091f+.036f*(x-.64f*z)+.39f*N(z/67,x/52);
+            float shelf=SmoothStep(0,1,S(.13f,.76f,lip-Floor(lip)))-(lip-Floor(lip));
+            land+=11*shelf*scarp*S(5,46,d)*(1-terrace*stairMask)*(1-S(255,489,d));
+            return Max(apron,Lerp(coast,Max(d*.091f,land),rise));
         }
         static Mesh Surface(string label,List<V> points,List<int> indices,List<Color32> colors=null,List<Vector2> uv=null)
         {
@@ -60,17 +91,14 @@ namespace ShaderLabCourse.Showcase.TradeWind
         {
             var verts=new List<V>(370000);
             var tris=new List<int>(2150000);
-            var trees=new List<V>();
-            var cards=new List<int>();
-            var atlas=new List<Vector2>();
-            var pigment=new List<Color32>();
+            var shade=new List<Color32>();
             var rocks=new List<V>();
             var faces=new List<int>();
-            // Nonuniform grid: sub-two metre banks, broad cells beyond the snow line.
+            var undergrowth=new RiverBank();
             var xs=new List<float>{0};
             var zs=new List<float>();
-            for(float x=2.4f;x<4200;x+=2.4f+Max(0,x-145)*.022f)xs.Add(x);
-            for(float z=-3300;z<4800;z+=3.2f+Max(0,Max(-z-216,z-1540))*.014f)zs.Add(z);
+            for(float x=2;x<4800;x+=2+Max(0,x-180)*.019f)xs.Add(x);
+            for(float z=-3450;z<5200;z+=3.1f+Max(0,Max(-z-181,z-1510))*.009f)zs.Add(z);
             foreach(int sign in new[]{-1,1})
             {
                 int start=verts.Count;
@@ -80,66 +108,80 @@ namespace ShaderLabCourse.Showcase.TradeWind
                     float x=xs[i]*sign,z=zs[j];
                     if(i>0)
                     {
-                        x+=(U()-.5f)*(xs[i]-xs[i-1])*.69f;
+                        x+=(U()-.5f)*(xs[i]-xs[i-1])*.63f;
                         if(j>0)z+=(U()-.5f)*Min(3,zs[j]-zs[j-1])*.65f;
                     }
                     float y=Height(x,z);
                     int a=verts.Count,b=a-xs.Count;
-                    verts.Add(new V(x,y,z));
+                    var p=new V(x,y,z);
+                    verts.Add(p);
                     if(i>0 && j>0)
                     {
                         int c=sign>0?a-1:b,e=sign>0?b:a-1;
                         tris.Add(b-1);tris.Add(c);tris.Add(a);
                         tris.Add(b-1);tris.Add(a);tris.Add(e);
                     }
-                    if(y<-.9f || y>326 || Abs(x)>552 || z< -620 || z>1820)continue;
-                    if(y<3.7f && U()<.49f)
-                    {
-                        float r=.29f+2.74f*Pow(U(),4);
-                        Boulder(new V(x,y-.23f*r,z),r,rocks,faces);
-                    }
-                    if(y<1 || U()>.46f || a<=start+xs.Count || i==0)continue;
-                    float scatter=N(x*.022f,z*.017f)+.44f*N(z*.06f,x*.092f);
+                    if(y<-.64f || y>310 || Abs(x)>734 || z< -670 || z>2240 || a<=start+xs.Count || i==0)continue;
                     float slope=Abs(verts[a-1].y-y)/(xs[i]-xs[i-1])+Abs(verts[b].y-y)/(zs[j]-zs[j-1]);
-                    if(slope>1.85f || scatter<-.35f || U()>.83f+scatter*.68f-y*.0018f || ((x-113)*(x-113)+(z-411)*(z-411)<2600))continue;
-                    float h=(5+13*U())*(1+scatter*.68f);
-                    var pos=new V(x,y-1.28f,z);
-                    float yellow=SmoothStep(0,1,InverseLerp(.12f,.53f,scatter+.28f*U()));
-                    Color32 tone=new Color(.155f+.089f*U()+.24f*yellow,.224f+.104f*U()+.12f*yellow,.157f+.046f*U(),1);
-                    float direction=PI*U();
-                    int style=rng.Next(4);
-                    for(int k=0;k<2;k++)
+                    float cluster=N(x*.017f,z*.011f)+.41f*N(z*.077f,x*.062f);
+                    bool west=x<Axis(z);
+                    float along=.34202f*(x+115)+.93969f*(z-524);
+                    if(west && along> -42 && along<25 && y<124)continue;
+                    if(west && Abs(along)<165 && y>76 && y<190)continue;
+                    if(y<4.4f && U()<(west?.72f:.42f))
                     {
-                        V half=new V(Cos(direction),0,Sin(direction))*(h*(.164f+.112f*U()));
-                        direction+=PI*.5f;
-                        int q=trees.Count;
-                        trees.Add(pos-half);trees.Add(pos+half);
-                        trees.Add(pos-half+V.up*h);trees.Add(pos+half+V.up*h);
-                        for(int l=0;l<4;l++)
-                        {
-                            pigment.Add(tone);
-                            atlas.Add(new Vector2((style+((l&1)==0?.01f:.99f))*.25f,l/2));
-                        }
-                        cards.Add(q);cards.Add(q+2);cards.Add(q+1);
-                        cards.Add(q+1);cards.Add(q+2);cards.Add(q+3);
+                        float r=(.25f+1.55f*Pow(U(),3))*(west?1.16f:.47f);
+                        Boulder(p-V.up*(.22f*r),r,rocks,faces);
+                        if(y<1.8f && U()<.71f)
+                            for(int k=0;k<4;k++)Boulder(p+new V(U()-.5f,-.09f,U()-.5f),.09f+.25f*U(),rocks,faces);
                     }
+                    if(west && y>5 && slope>1.07f && U()<.145f)
+                        Boulder(p-V.up*1.25f,1.56f+3.5f*U(),rocks,faces);
+                    if(y>-.12f && y<1.94f && U()<.017f)undergrowth.Snag(p);
+                    if(!west && Bar(z)>16 && x<East(z)-12)continue;
+                    if(y>.96f && y<26 && slope<1.6f && U()<.48f+cluster)undergrowth.Sedges(p);
+                    if(y<1.3f || slope>1.07f || cluster<(west?.035f:-.125f) || U()>.81f+cluster-y*.0027f)continue;
+                    float h=(3.2f+7.3f*U())*(.95f+cluster*.52f);
+                    float tint=Clamp01(.32f+N(x*.019f,z*.034f)+.29f*U());
+                    undergrowth.Grove(p,h,tint);
+                    if(U()<.55f)undergrowth.Grove(p+new V(U()*2-1,-.16f,U()*2-1),h*.6f,tint*.9f);
                 }
             }
-            ground=Surface("High river / glacial basin",verts,tris);
-            firs=Surface("High river / fir stands",trees,cards,pigment,atlas);
+            // Small-scale ground occlusion and the exposure of each slope.
+            int stride=xs.Count;
+            for(int i=0;i<verts.Count;i++)
+            {
+                int col=i%stride,row=i/stride%zs.Count;
+                var p=verts[i];
+                float basin=0;
+                for(int j=2;j<=14;j+=6)
+                {
+                    if(col<j || col+j>=stride || row<j || row+j>=zs.Count)continue;
+                    float Curvature(int k)
+                    {
+                        V l=verts[i-k]-p,r=verts[i+k]-p;
+                        return Max(0,l.normalized.y+r.normalized.y);
+                    }
+                    basin+=Curvature(j)+Curvature(j*stride);
+                }
+                float ao=Max(.52f,1-basin*.105f);
+                shade.Add(new Color(ao,ao,ao,1));
+            }
+            ground=Surface("High river / glacial basin",verts,tris,shade);
             stones=Surface("High river / fractured banks",rocks,faces);
-            needles=Spruce();
+            bank=undergrowth.Wood();
+            trees=undergrowth.Trees();
+            leaves=undergrowth.WoodlandAtlas();
             birds=Flock();
         }
-
         void Boulder(V p,float r,List<V> v,List<int> indices)
         {
-            float rot=U()*PI,s=.53f+.62f*U(),h=.44f+.89f*U();
+            float rot=U()*PI,s=.52f+.43f*U(),h=.31f+.51f*U();
             int a=v.Count;
             for(int j=0;j<=3;j++)for(int i=0;i<6;i++)
             {
                 float t=rot+i*PI/3+.22f*U();
-                float w=(j==3?.08f:j==2?.75f:1)*(.79f+.4f*U());
+                float w=(j==3?.38f:j==2?.75f:1)*(.79f+.4f*U());
                 v.Add(p+r*new V(w*Cos(t),h*((j-1)*.52f+.28f*U()),s*w*Sin(t)));
                 if(j==3)continue;
                 int b=a+j*6+i,c=a+j*6+(i+1)%6;
@@ -148,60 +190,10 @@ namespace ShaderLabCourse.Showcase.TradeWind
             }
         }
 
-        // Four branch hierarchies, with light values baked into the needles.
-        Texture2D Spruce()
-        {
-            const int width=768,height=512;
-            var pixels=new Color32[width*height];
-            void Stroke(float x,float y,float dx,float dy,float r,float tone)
-            {
-                int count=1+(int)(1.25f*Max(Abs(dx),Abs(dy)));
-                for(int k=0;k<=count;k++)
-                {
-                    float u=(float)k/count;
-                    int a=(int)(x+dx*u),b=(int)(y+dy*u),w=(int)(r*(1-u*.8f));
-                    for(int j=b-w;j<=b+w;j++)for(int i=a-w;i<=a+w;i++)
-                    {
-                        if(i<0 || j<0 || i>=width || j>=height)continue;
-                        byte shade=(byte)(230*Clamp01(tone+u*.21f));
-                        pixels[i+j*width]=new Color32(shade,shade,shade,255);
-                    }
-                }
-            }
-            for(int tree=0;tree<4;tree++)
-            {
-                int x=96+192*tree;
-                Stroke(x,0,0,508,3,.27f);
-                for(int i=0;i<183;i++)
-                {
-                    float u=i/183f,y=46+u*461;
-                    float span=(4+82*Pow(1-u,1.04f))*(.47f+.53f*U())*(U()<.5f?-1:1);
-                    float tilt=Abs(span)*(-.72f+.68f*U()+.28f*u);
-                    float light=.11f+.58f*U()+.21f*u;
-                    Stroke(x,y,span,tilt,1.9f,light);
-                    for(int j=0;j<25;j++)
-                    {
-                        float f=U(),start=x+span*f,h=y+tilt*f;
-                        float l=(14+U()*21)*(1-u*.76f)*(1-.63f*f);
-                        float dx=l*(U()-.39f)*Sign(span),dy=l*(U()-.65f);
-                        Stroke(start,h,dx,dy,1.43f,light);
-                        for(int k=0;k<6;k++)
-                        {
-                            float a=U();
-                            Stroke(start+dx*a,h+dy*a,7*U()-3.5f,9*U()-3,0,light+.2f*U());
-                        }
-                    }
-                }
-            }
-            var image=new Texture2D(width,height,TextureFormat.RGBA32,true,true)
-                {name="Spruce boughs",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear,hideFlags=HideFlags.HideAndDontSave};
-            image.SetPixels32(pixels);image.Apply(true,true);
-            return image;
-        }
         Mesh Flock()
         {
             var v=new List<V>();var f=new List<int>();var uv=new List<Vector2>();
-            for(int i=0;i<24;i++)
+            for(int i=0;i<9;i++)
             {
                 V centre=new V(U()*62,22+U()*18,118+U()*47);
                 foreach(float side in new[]{-1,1})

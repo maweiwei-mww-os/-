@@ -39,6 +39,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
         {
             surf?.Mix(dt,audible,0,0,Abs(speed),0);
         }
+        public void OarSound(float strength)=>surf?.Oar(strength);
 
         public void CanyonSound(float dt,SunRun run)
         {

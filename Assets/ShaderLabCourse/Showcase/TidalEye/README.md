@@ -1,6 +1,6 @@
 # 追风号 · 雪岭长河
 
-在 Unity 打开本目录的 `TidalEye.unity`，按 Play 后点一下 Game 画面。Windows 试玩版在 `output/TradeWind/HighRiver/TradeWind.exe`。开场船停在河谷，沿右岸航行可以看到山上的古城，转过河湾进入雪岭下的林区。全程由玩家驾驶，河段长约 1.6 公里，抵达尽头可掉头返航。
+在 Unity 打开本目录的 `TidalEye.unity`，按 Play 后点一下 Game 画面。Windows 试玩版在 `output/TradeWind/OldMarch/TradeWind.exe`。开场木舟停在河谷，沿左岸可以看到残缺的山城，右岸有洪水留下的砾石滩。全程由玩家划船，河段长约 1.6 公里，抵达尽头可掉头返航。河岸与阶梯是环境景观，此处不能下船。
 
 | 河谷操作 | 效果 |
 |---|---|
@@ -8,11 +8,14 @@
 | 左 Shift + W | 加速 |
 | 鼠标拖动、滚轮 | 环视和变焦 |
 | C | 切换船尾、近水和远景三种跟随镜头 |
+| Y | 循环切换沿途变化、雨后阴天和云隙日照，光照会逐渐过渡 |
 | P 或 Esc | 暂停或继续航行。暂停后仍可调整机位 |
 | K、H、R | 切换声音、切换操作提示、回到出发点 |
 | F8 | 回到上次的裂谷或海湾，再按一次返回河谷。观景、过场和解谜时先返回自由行动 |
 
-河谷沿用场景里的 URP 相机、体积云噪声、环境音和输出画布。地形、树林、石城和帆船分别见 `TradeWind/RiverValley.cs`、`RiverHold.cs`、`RiverShip.cs`。在 `HighRiver.cs` 的 `DrawRiver` 中可以跟踪山谷静态阴影、船体动态阴影、云层、倒影与主画面的绘制顺序。`HighRiver.hlsl` 计算雪线、雾和光照，`RiverWater.hlsl` 处理水面、尾流和光柱。配乐《沉没的古道》由 `Tools/TradeWindScore/River.cjs` 合成，随场景循环播放。
+河谷沿用场景里的 URP 相机、体积云噪声、环境音和输出画布。地形、河岸、山城和木舟分别见 `TradeWind/RiverValley.cs`、`RiverBank.cs`、`RiverHold.cs`、`RiverShip.cs`。在 `HighRiver.cs` 的 `DrawRiver` 中可以跟踪山谷静态阴影、船体动态阴影、云层、倒影与主画面的绘制顺序。`HighRiver.hlsl` 计算岩层、湿痕、积雪和光照。`RiverRowing.hlsl` 以桨架为支点解算双桨和双臂。更改桨长、桨架位置或动作角度时，同步调整 `RiverShip.Blade`，让 `RiverWater.hlsl` 的涡流与 `SeaSound.Oar` 的水声继续对准桨叶。
+
+配乐《洪痕》由 `Tools/TradeWindScore/River.cjs` 合成，循环约 95 秒。材质和环境贴图在 `TradeWind/Resources/TradeWind`，以 [Poly Haven 的 CC0 资源](https://polyhaven.com/license)为基础。工程使用 [Cliff Side](https://polyhaven.com/a/cliff_side) 的色彩与法线做岩壁，[Aerial Grass Rock](https://polyhaven.com/a/aerial_grass_rock) 做草坡，[Rock Ground 02](https://polyhaven.com/a/rock_ground_02) 做冲积滩，[Rough Wood](https://polyhaven.com/a/rough_wood) 做木材，[Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) 做高空底色。贴图和乐曲由 Git LFS 管理，首次检出请确保已拉取大文件。
 
 ## 回到原航程
 

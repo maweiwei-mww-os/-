@@ -1,5 +1,5 @@
 /*
- * The Drowned Road | 沉没的古道
+ * High Water Mark | 洪痕
  * Original 24-bar loop. Synthesizer and score in concert pitch, no samples.
  * Render from the repository root with Node and an FFmpeg build with libvorbis:
  *   node Tools/TradeWindScore/River.cjs [path/to/ffmpeg]
@@ -11,15 +11,15 @@ const fs = require('node:fs');
 const {spawnSync} = require('node:child_process');
 const {min, max, ceil, round, exp, sin, cos, sqrt, PI} = Math;
 const tau = 2*PI, sampleRate = 48000;
-const bars = [3.96,3.87,3.61,3.92,3.73,3.54,3.51,3.87,
-              3.41,3.25,3.32,3.92,3.67,3.49,3.43,3.45,
-              3.49,3.63,3.70,3.92,3.92,3.89,4.03,4.29];
+const bars = [4.31,4.22,4.05,4.37,3.95,4.15,3.60,3.67,
+              3.84,3.73,3.47,3.66,3.84,3.75,3.49,3.64,
+              3.77,4.20,3.38,4.61,4.48,4.22,4.11,4.64];
 const down = [0];
 for (const duration of bars) down.push(down.at(-1)+duration);
 const frames = round(sampleRate*down.at(-1));
 const array = n => new Float32Array(n);
 const stereo = () => [array(frames),array(frames)];
-const winds = stereo(), strings = stereo(), choir = stereo(), brass = stereo(), skins = stereo();
+const vowels = stereo(), winds = stereo(), strings = stereo(), choir = stereo(), brass = stereo(), skins = stereo();
 const times = (b,p=0) => {
     const k = b+Math.floor(p/4);
     if (k<0) return (4*b+p)*bars[0]/4;
@@ -29,7 +29,7 @@ const times = (b,p=0) => {
 const clamp = x => min(1,max(0,x));
 const smooth = x => {const t=clamp(x); return t*t*(3-2*t);};
 const wrap = n => (n+frames)%frames;
-let seed = 413854;
+let seed = 270621;
 function random() {
     seed = (Math.imul(seed,1664525)+1013904223)>>>0;
     return seed/4294967296;
@@ -42,41 +42,33 @@ const bell = (hz,center,width) => exp(-.5*((hz-center)/width)**2);
 // The two endpoints of a table pair are phase-locked so crescendi can
 // brighten a held note without retriggering or phasing out the fundamental.
 const size=1024;
-function tables(type,f) {
+function tables(type,f,seat) {
     const warm=array(size+1), forte=array(size+1);
-    const shift=1+.04*rand();
+    const shift=1+.035*rand();
+    // Cellos and basses have larger bodies, with lower first air modes.
+    const body=seat==='pedal'?1.94:seat==='tenor'||seat==='pulse'?1.58:seat==='inner'?1.28:1;
+    const stop=.8+.28*rand();
     let rms=0;
     for (let h=1;h<=min(105,12000/f);h++) {
-        const hz=h*f*shift, peak=(c,w)=>bell(hz,c,w);
+        const hz=h*f*shift*body, peak=(c,w)=>bell(hz,c,w);
         let v, brightness;
         switch(type) {
             case 'bow':
-                v=(.32+.75*peak(295,48)+.9*peak(453,71)+.62*peak(570,100)
-                    +.47*peak(1290,290)+1.05*peak(2610,510)+.71*peak(3480,515))
-                   *h**(-.87)*(.88+.34*rand());
-                brightness=exp(-hz/2170);
+                v=(.28+.75*peak(288,38)+.85*peak(443,60)+.48*peak(598,63)
+                    +.61*peak(1100,245)+1.31*peak(2740,356)+.65*peak(3460,479))
+                   *h**(-.87)*(.85+.49*rand())*(.91+.17*cos(h*stop));
+                brightness=exp(-hz/1190);
                 break;
             case 'horn':
-                v=(.68+1.1*peak(465,235)+.52*peak(1160,450))*h**(-.51)*exp(-hz/1860);
-                brightness=exp(-hz/565);
+                v=(.68+1.2*peak(405,201)+.74*peak(954,336))*h**(-.44)*exp(-hz/2110);
+                brightness=exp(-hz/364);
                 break;
-            case 'alto':
-                v=(.025+.64*peak(361,94)+.7*peak(842,163)+.23*peak(2400,140)
-                   +.11*peak(3320,260))*h**(-.5);
-                brightness=.28+.94*peak(330,165);
-                break;
-            case 'open':
-                v=(.023+.73*peak(714,142)+.69*peak(1130,127)+.22*peak(2510,197)
-                   +.1*peak(3120,180))*h**(-.58);
-                brightness=.26+.75*peak(625,192);
-                break;
-            case 'cor':
-                v=(.32+1.15*peak(480,220)+1.22*peak(1190,275)+.36*peak(2100,467)
-                   +.16*peak(3480,220))*h**(-.76)*(h===2?.62:1);
-                brightness=exp(-hz/1200);
+            case 'trombone':
+                v=(.4+peak(536,312)+.57*peak(1403,480))*h**(-.32)*exp(-hz/2050);
+                brightness=exp(-hz/312);
                 break;
             case 'silver':
-                v=exp(-1.25*(h-1))+(h===3?.12:0);
+                v=exp(-1.37*(h-1))+(h===3?.083:0);
                 brightness=1/h;
                 break;
             default: throw Error(type);
@@ -97,16 +89,16 @@ function tables(type,f) {
 // type, section, players, attack, release, spread, pitch scatter, vibrato,
 // breath/bow noise, brightness. A section's envelopes and vibrati are independent.
 const desks = {
-    pedal:  ['bow',strings,3,.43,.58,.28,4,.6,.032,.28],
-    divisi: ['bow',strings,5,.53,.47,.39,7,6,.037,.35],
-    line:   ['bow',strings,7,.235,.30,.45,7,9,.037,.62],
-    pulse:  ['bow',strings,3,.074,.17,.39,6,4,.047,.41],
-    solo:   ['cor',winds,1,.138,.129,0,.8,12,.067,.31],
-    echo:   ['silver',winds,1,.13,.163,0,.9,9,.15,.49],
-    call:   ['horn',brass,4,.18,.26,.41,4,3,.018,.84],
-    shade:  ['horn',brass,3,.45,.41,.34,3,2,.012,.23],
-    choir:  ['alto',choir,6,.53,.48,.47,10,13,.038,.50],
-    song:   ['open',choir,7,.43,.43,.58,10,15,.055,.73]
+    pedal:  ['bow',strings,3,.65,.74,.21,3,2.8,.037,.19],
+    tenor:  ['bow',strings,4,.37,.51,.20,5,6,.046,.34],
+    inner:  ['bow',strings,4,.34,.57,.32,6,8,.046,.36],
+    hush:   ['bow',strings,5,.67,.71,.44,7,8,.032,.25],
+    line:   ['bow',strings,6,.23,.26,.35,6,13,.041,.67],
+    pulse:  ['bow',strings,3,.098,.24,.25,7,4,.056,.31],
+    echo:   ['silver',winds,1,.125,.194,0,1.9,14,.34,.64],
+    call:   ['horn',brass,4,.20,.31,.37,5.2,3,.014,.75],
+    shade:  ['horn',brass,3,.46,.38,.41,3,2,.015,.19],
+    stone:  ['trombone',brass,2,.23,.35,.31,4,1.8,.029,.57],
 };
 function note(key,n,start,stop,gain,pan=0,expression=1) {
     const [type,track,count,attack,release,width,scatter,vib,air,pressure]=desks[key];
@@ -118,13 +110,16 @@ function note(key,n,start,stop,gain,pan=0,expression=1) {
         const length=round((dur+(rise+tail)*.55)*sampleRate);
         const seat=pan+width*((k+.5)*2/count-1);
         const f=pitch(n+rand()*scatter/100);
-        const [a,b,compensate]=tables(type,f);
+        const [a,b,compensate]=tables(type,f,key);
         const left=sqrt((1-seat)*.5),right=sqrt((1+seat)*.5);
         const level=compensate*gain*(1+.08*rand())/sqrt(count);
         const vibrato=(4.98+.63*rand())*tau,depth=vib*(1+.36*rand())*.00057762;
         const bow=1.1+rand()*.33, breath=tau*random(), phase=tau*random();
-        const scoop=(key==='solo'?.017:key==='call'?.006:.009)*(.84+.3*rand());
-        const bowAccent=type==='bow' || key==='call' ? .32 : .10;
+        const scoop=(key==='echo'?.021:key==='call'?.009:.012)*(.84+.3*rand());
+        const bowAccent=key==='pulse'?.55:key==='stone'?.41:type==='bow'?.23:.096;
+        const sway=.76+.39*random();
+        const direction=rand()*.23;
+        let coarse=0;
         let cursor=random()*size,low=0,high=0;
         let index=wrap(s);
         for (let i=0;i<length;i++) {
@@ -132,9 +127,11 @@ function note(key,n,start,stop,gain,pan=0,expression=1) {
             const wave=sin(vibrato*t+breath+.33*sin(4.7*t+phase));
             const lean=sin(PI*u);
             const attackPressure=bowAccent*(1-smooth((t-rise)/.22));
-            const pressureNow=.61+.37*lean+.078*sin(tau*bow*t+phase)+.035*wave+attackPressure;
+            const pressureNow=.63+.35*lean+.075*sin(tau*bow*t+phase)+.033*wave
+                              +attackPressure+direction*(u*2-1);
+            coarse+=.0034*(rand()-coarse);
             const env=smooth(t/rise)*smooth((length-i)/(sampleRate*tail));
-            const tint=clamp(pressure*pressureNow*expression*(.60+.4*env));
+            const tint=clamp(pressure*pressureNow*expression*(.4+.6*env)*sway+coarse*.43);
             const q=cursor|0, frac=cursor-q;
             const x=a[q]+(a[q+1]-a[q])*frac,y=b[q]+(b[q+1]-b[q])*frac;
             high+=.5*(rand()-high); low+=.17*(high-low);
@@ -142,7 +139,7 @@ function note(key,n,start,stop,gain,pan=0,expression=1) {
             const signal=(x+(y-x)*tint+hiss/compensate)*level*env*pressureNow;
             track[0][index]+=signal*left;
             track[1][index]+=signal*right;
-            const ratio=1+depth*wave*smooth(t/.35)+.0011*sin(5.7*t+phase)
+            const ratio=1+depth*wave*smooth(t/.38)+.00125*sin(5.7*t+phase)+coarse*.009
                          -scoop*(1-smooth(t/rise))-.002*(1-env);
             cursor+=size*f/sampleRate*ratio;
             if(cursor>=size)cursor-=size;
@@ -204,141 +201,218 @@ function harp(b,beat,tones,volume) {
     }
 }
 
-// Quarter-note positions, concert MIDI pitches. In the opening phrase the
-// suspended ninth leans down to C before climbing through Eb to G. The first
-// four bars return in full light, now in horns and upper strings.
-const call = [
-    [.58,62,.85,.76], [1.45,60,.48,.70], [1.95,63,1.03,.94], [3,67,2.27,1],
-    [5.23,65,.58,.86], [5.83,63,.97,.72], [6.83,60,.96,.65],
-    [8.12,58,1.32,.75], [9.45,63,.55,.8], [10,62,.96,.8], [10.96,67,.93,.91],
-    [12,65,1.94,.85], [14.01,60,.55,.67], [14.55,62,.97,.71]
-];
-const answer = [
-    [0,56,.91,.73], [.92,60,1,.8], [1.94,67,1.5,1], [3.45,65,.49,.86],
-    [4,63,2.53,.87], [6.6,62,.41,.69], [7.02,60,.9,.72],
-    [8.02,58,.97,.81], [9,62,1,.85], [10,65,1,.9], [11,68,.92,.92],
-    [12.03,67,2.19,.83], [14.31,63,1.2,.66]
-];
-const ridge = [
-    [0,65,1.36,.92], [1.38,62,.52,.70], [1.91,65,1,.85], [2.92,69,1.08,1.12],
-    [4,70,2.08,1.14], [6.09,68,.49,.88], [6.65,67,.49,.74], [7.15,65,.8,.76],
-    [8.02,63,1.49,.9], [9.54,65,.47,.77], [10.02,68,1.47,1.06], [11.5,67,.43,.88],
-    [12,62,1.93,.88], [14,59,1.23,.8]
-];
-const light = [
-    [0,67,1,.94], [1,70,.94,1.09], [2,75,2.99,1.23],
-    [5,73,.98,1], [6,70,1.53,.92], [7.55,68,.44,.76],
-    [8,67,1.5,.96], [9.52,65,.48,.84], [10,63,.9,.8], [11,60,.93,.77],
-    [12.04,65,1.84,.82], [14,62,1.9,.67], [16,60,3.43,.57]
-];
-const memory = [
-    [1.03,74,.9,.73], [1.98,72,.51,.62], [2.51,75,.93,.8], [3.46,79,2.31,.9],
-    [5.82,77,.75,.79], [6.62,74,.99,.73], [7.92,72,1.52,.71], [9.5,68,.41,.54],
-    [10,67,1,.66], [11,65,.8,.59], [12.18,67,2.47,.65]
-];
-function phrase(b,part,key,volume,pan,octave=0,shift=0,exp=1) {
-    for(const [p,n,len,dyn=1] of part) {
-        const from=times(b,p)+shift;
-        const to=times(b,p+len)+shift;
-        note(key,n+12*octave,from,to,dyn*volume,pan,exp*(.5+.5*dyn));
+// Wordless solo. One glottal clock keeps running over each slurred phrase.
+// A breathy source excites four moving formants. Their settings follow the
+// vowel, independently of vibrato. All slurs and dynamics are hand-placed.
+function breathSong(bar,steps,volume,pan=0,transpose=0,delay=0,section=false) {
+    const start=times(bar,steps[0][0])+delay;
+    const end=times(bar,steps.at(-1)[0])+delay;
+    const timesInSeconds=steps.map(([beat])=>times(bar,beat)+delay-start);
+    const pre=.49, length=round((end-start+pre+.42)*sampleRate);
+    const stereoGain=[sqrt(.5-pan*.5),sqrt(.5+pan*.5)];
+    const track=section?choir:vowels;
+    const body=(transpose<0?.86:1)*(1+.037*rand());
+    const drift=.034*rand();
+    const size=2048;
+    const source=array(size+1);
+    for(let h=1;h<=24;h++)for(let i=0;i<size;i++)
+        source[i]+=sin(tau*i*h/size+.19*h**.72)*h**(-.73)*exp(-.124*h);
+    source[size]=source[0];
+    const radius=[104,133,165,214].map(b=>exp(-PI*b/sampleRate));
+    const y=array(4),z=array(4),k=array(4);
+    const gain=radius.map((r,i)=>(1-r)*[.42,.58,.45,.27][i]);
+    const vr=4.98+.45*rand(), tilt=rand()*1.5;
+    let m=0,x=random()*size,at=wrap(round((start-pre)*sampleRate));
+    let rough=0,air=0,hi=0;
+    for(let i=0;i<length;i++){
+        const t=i/sampleRate-pre, remaining=end-start-t;
+        if(m+2<steps.length && t>timesInSeconds[m+1])m++;
+        const a=steps[m], b=steps[m+1];
+        const timeToNext=timesInSeconds[m+1]-t;
+        const distance=b[1]-a[1];
+        const transition=min(.086-.004*Math.abs(distance),.29*(timesInSeconds[m+1]-timesInSeconds[m]));
+        const lerp=smooth(1-timeToNext/transition);
+        const u=smooth((t-timesInSeconds[m])/(timesInSeconds[m+1]-timesInSeconds[m]));
+        const vowel=a[3]+(b[3]-a[3])*u;
+        const vibrato=sin(tau*vr*t+tilt+.52*sin(6.6*t)+.23*sin(8.2*t));
+        const vibratoEnv=smooth((t-.38)/.83)*(.8+.2*cos(5*t+tilt));
+        const onset=smooth((t+.12)/.38);
+        rough+=.002*(rand()-rough);
+        const midi=a[1]+distance*lerp+transpose+.157*vibrato*vibratoEnv
+                   -.047*sin(t*8.2+tilt)+.056*sin(t*4.36)+drift+rough*.83
+                   -.245*(1-onset)-.17*(1-smooth((remaining+.38)/.69));
+        x+=pitch(midi)*size/sampleRate;
+        if(x>=size)x-=size;
+        const q=x|0, f=x-q;
+        const tone=source[q]+(source[q+1]-source[q])*f;
+        const env=onset*smooth((remaining+.31)/.67);
+        const stress=(a[2]+(b[2]-a[2])*u)*(1-.26*sin(PI*lerp));
+        const voice=tone*env*stress*(.98+vibrato*.039+rough*.43);
+        hi+=.72*(rand()-hi);air+=.155*(hi-air);
+        const noise=(hi-air)*(.163*stress*env+.21*exp(-((t+.15)**2)/.04)+.14*exp(-((remaining+.06)**2)/.083));
+        if((i&63)===0){
+            const opening=vowel+.011*vibrato;
+            k[0]=2*radius[0]*cos(tau/sampleRate*body*(439+343*opening));
+            k[1]=2*radius[1]*cos(tau/sampleRate*body*(991+369*opening));
+            k[2]=2*radius[2]*cos(tau/sampleRate*body*(2431+312*opening));
+            k[3]=2*radius[3]*cos(tau/sampleRate*body*(3442+171*opening));
+        }
+        let out=0;
+        for(let j=0;j<4;j++) {
+            const next=k[j]*y[j]-radius[j]*radius[j]*z[j]+gain[j]*(voice+noise*(1+j*.66));
+            out+=next;
+            z[j]=y[j];y[j]=next;
+        }
+        const signal=(out+.21*voice+.33*noise)*volume*smooth((t+pre)/.16)*smooth((remaining+.42)/.14);
+        track[0][at]+=signal*stereoGain[0];track[1][at]+=signal*stereoGain[1];
+        if(++at===frames)at=0;
     }
 }
 
-// Bass, cello, viola, 2nd and 1st violin. The harmony changes from C minor
-// via a brief Dorian IV to the remote flat VI of Eb in the last statement.
-const voicings = [
-    [36,48,55,63,70], [32,48,55,60,63], [31,46,55,63,70], [34,46,53,62,65],
-    [29,48,56,63,67], [31,46,55,63,70], [34,46,53,62,65], [36,48,55,63,67],
-    [29,48,57,60,65], [32,48,56,63,70], [29,48,56,63,68], [31,43,50,60,67],
-    [36,48,55,63,70], [32,48,55,60,63], [31,46,55,63,70], [34,46,53,62,65],
-    [39,46,55,63,70], [35,47,54,63,70], [32,48,55,60,63], [34,46,53,62,65],
-    [36,48,55,63,67], [34,46,55,62,65], [32,48,53,60,63], [31,43,55,60,67]
+// A loose four-note invocation. Notes are [beat, pitch, intensity, vowel].
+// Use equal pitches at consecutive points to shape one sustained note.
+const river = [
+    [.67,69,.34,.17],[1.83,69,.7,.35],[2.32,74,.91,.52],[3.46,74,1,.66],
+    [4.56,72,.81,.61],[5.48,70,.71,.47],[6.45,69,.59,.32],[7.41,69,.28,.13]
 ];
-const intensity = [.44,.57,.50,.51,.68,.57,.72,.54,
-                   .86,.86,.96,.88,1.1,1.04,1.02,1.05,
-                   1.24,1.11,1,.84,.61,.46,.40,.34];
-const seats = [.22,.37,-.09,.18,-.44];
-function foundation(b) {
-    const chord=voicings[b], t=down[b], end=down[b+1], weight=intensity[b];
-    for(let voice=0;voice<5;voice++) {
-        let root=chord[voice],g=[.115,.107,.098,.079,.055][voice]*weight;
-        if (voice>2 && (b===0 || b>=21)) g*=.56;
-        if (voice===4 && b>=12 && b<20) root+=12;
-        if (voice===0 && b===0) g*=.54;
-        if (voice===3 && b===11) {
-            note('divisi',60,t, times(b,2),g,seats[voice]);
-            note('divisi',59,times(b,2),end,g,seats[voice]);
-        } else {
-            note(!voice?'pedal':'divisi',root,t,end,g,seats[voice],.6+.43*weight);
-        }
-    }
-    // The oars give way to a quiet, separated bow pulse on the inside desks.
-    if(b>=4 && b<20) {
-        const [bass,celli,violas,violins]=chord;
-        let pattern=b<8 ? [[0,celli,.94],[2,violas,.56],[3.46,celli,.38]]:
-              [[0,celli,1],[.74,violas,.68],[1.48,celli,.58],[2,violas,.9],
-               [2.74,celli,.55],[3.48,violas,.57]];
-        if(b===11)pattern=[[0,celli,1],[.75,violas,.73],[1.5,celli,.53],[2,violas,.75]];
-        if(b===19)pattern=[[0,celli,1],[1.54,violas,.73],[2,celli,.79]];
-        for(const [p,n,v] of pattern) {
-            let from=times(b,p)+rand()*.013;
-            note('pulse',n,from,from+.32,.073*weight*v,.31,weight);
-        }
-        note('shade',bass+12,t,end,.069*weight,.16,weight);
-        if (b>=8)note('shade',violas,t,end,.071*weight,-.28,weight);
-        if (b>=12 && b<20)note('shade',violins,t,end,.052*weight,-.13,weight);
-    }
+const reply = [
+    [.26,65,.52,.25],[1.55,67,.75,.52],[2.52,69,.98,.66],[3.7,67,.76,.5],
+    [4.4,65,.68,.49],[5.49,62,.72,.57],[6.6,62,.32,.29]
+];
+const opening = [
+    [.23,69,.38,.16],[1.39,72,.71,.44],[2.33,74,.93,.63],[3.88,77,1.01,.81],
+    [4.95,76,.95,.74],[6.03,74,.82,.59],[6.97,72,.5,.38]
+];
+const leaving = [
+    [.26,70,.57,.24],[1.82,69,.84,.51],[2.89,67,.9,.46],[3.34,65,.81,.45],
+    [4.02,64,.71,.41],[5.83,64,.38,.16]
+];
+function chorus(bar,notes,vol,octave) {
+    for(let k=0;k<5;k++)breathSong(bar,notes,vol/Math.sqrt(5),-.52+k*.25,
+        octave*12+.092*rand(),.027+.115*rand(),true);
 }
-function voices(b) {
-    const [,tenor,alto,upper]=voicings[b],weight=intensity[b];
-    const open=b>=12 && b<19;
-    const character=open?'song':'choir';
-    const from=down[b],to=down[b+1];
-    const v=weight*(open?1:.84);
-    for(const [n,pan,g] of [[tenor,.26,.073],[alto,-.09,.08],[upper,-.27,.068]]) {
-        if (b===11 && n===60) continue;
-        note(character,n,from,to,g*v,pan);
+
+// A long drone below the voice, then three gradually widening statements
+// at the walls. The melodic fourth appears against the D pedal before its
+// harmonisation moves briefly from D minor through Dorian to D major.
+function phrase(bar,key,volume,pan,part,transpose=0,delay=0,pressure=1){
+    for(const [beat,n,duration,weight=1] of part){
+        note(key,n+transpose,times(bar,beat)+delay,times(bar,beat+duration)+delay,weight*volume,pan,pressure);
     }
 }
 
 console.time('render');
 console.log('Downbeats',down.map(x=>x.toFixed(2)).join(' '));
-phrase(0,call,'solo',.144,-.105);
-phrase(4,answer,'solo',.142,-.105);
-phrase(4,answer,'line',.095,.28,-1,.07);
-phrase(6,[[0,77,1.44],[1.54,75,.43],[2,74,1.95],[4,72,2.75]],'echo',.068,.17);
-phrase(8,ridge,'line',.191,-.39);
-phrase(8,ridge,'call',.151,-.14,-1,.04,.85);
-phrase(12,call,'call',.214,-.16);
-phrase(12,call,'line',.149,-.37,1,.017);
-phrase(12,call,'choir',.063,.12,0,.063);
-phrase(16,light,'call',.234,-.16,-1,0,1.07);
-phrase(16,light,'line',.172,-.39,0,.02);
-phrase(16,light,'song',.091,.04,0,.043);
-phrase(20,memory,'echo',.143,.17);
-phrase(20,memory.slice(0,4),'solo',.055,-.105,-1,.13);
-for(let b=0;b<bars.length;b++) {
-    foundation(b);
-    if(b===1 || b===2 || b===3 || b>=7 && b<=21)voices(b);
-}
-for(const [b,p,n,g] of [[4,0,36,.26],[6,2,34,.18],[8,0,41,.39],[9,0,32,.37],
-    [10,0,41,.39],[10,3.5,41,.19],[11,0,31,.59],[12,0,36,.81],[13,0,32,.46],
-    [14,0,31,.52],[14,3,31,.18],[15,0,34,.44],[15,2,34,.32],[16,0,39,.93],
-    [17,0,35,.56],[18,0,32,.47],[19,0,34,.38],[20,0,36,.32]]) {
-    drum(times(b,p)-.012+rand()*.018,n,g);
-}
-for(let i=0;i<14;i++)drum(times(15,2.55+i*.096)+rand()*.007,34,.037+.0065*i);
-suspended(down[8],.022); suspended(down[12],.044); suspended(down[16],.06);
-harp(0,.03,[48,55,63,74],.112);
-harp(1,-.14,[44,51,60,67,75],.103);
-harp(2,-.06,[43,58,67],.075);
-harp(3,2.05,[53,62,70],.056);
-harp(4,-.16,[41,48,56,63,67],.133);
-harp(7,.38,[48,55,63,70,74],.114);
-harp(20,-.16,[48,55,63,70,74],.143);
-harp(21,1.56,[50,55,62,70],.091);
-harp(22,-.12,[44,53,60,68],.112);
-harp(23,.58,[43,55,60,67],.069);
+breathSong(0,river,.186,-.05);
+chorus(0,river,.108,-1);
+breathSong(2,reply,.181,-.05);
+chorus(2,reply,.105,-1);
+breathSong(4,opening,.205,-.05);
+breathSong(6,leaving,.174,-.05);
+breathSong(20,river,.196,-.05);
+chorus(4,opening,.125,-1);
+chorus(6,leaving,.107,-1);
+chorus(8,river,.161,-1);
+chorus(10,reply,.115,-1);
+chorus(12,river,.234,0);
+chorus(12,river,.179,-1);
+chorus(14,[[0,65,.59,.46],[2,67,.93,.79],[3.45,70,.76,.61],
+    [4,69,.94,.71],[5,67,.95,.61],[6.06,64,.69,.31],[7.44,64,.34,.26]],.207,0);
+const vault=[[0,69,.74,.35],[1.8,74,1,.84],[3.9,74,.97,.76],
+    [5,77,1,.91],[6.67,76,.81,.65],[7.31,74,.66,.58],[8.5,71,.69,.56],
+    [10,69,.71,.53],[11,67,.62,.49],[12,69,.57,.31],[13.58,69,.38,.18]];
+chorus(16,vault,.197,-1);
+chorus(16,vault,.27,0);
+
+// Downstream: the drone outlasts the singer; the woodwind echoes across
+// the river, never doubling the whole line.
+phrase(0,'pedal',.047,.24,[[0,38,8.6],[9.4,38,6.35]],0,0,.46);
+phrase(0,'tenor',.043,.36,[[0,50,6],[5.9,48,5.6],[11.5,50,4.4]],0,0,.4);
+phrase(0,'inner',.032,-.16,[[1.64,57,5.48],[7.42,53,3],[10.4,55,2.67],[13,57,6]],0,0,.45);
+phrase(0,'hush',.041,-.45,[[3.7,62,5.5],[9.22,64,3],[12.23,65,5.75]],0,0,.35);
+phrase(0,'echo',.049,.22,[[7.22,76,.67,.64],[7.95,74,2.72],[10.72,72,1.37,.78],[12.04,69,2.22,.54]]);
+harp(1,3.52,[50,57,64],.062);
+harp(3,1.63,[45,53,62],.059);
+
+phrase(4,'pedal',.064,.22,[[0,36,3.9],[4,31,4.4],[8.36,34,3.62],[12,33,3.95]]);
+phrase(4,'tenor',.085,.35,[[0,45,2],[2,50,2],[4,55,2.22],[6.29,53,1.74],
+    [8,50,2],[10,46,2.09],[12,45,3.94]]);
+phrase(4,'inner',.055,-.11,[[.08,53,4],[4.1,59,3.79],[8,58,2],[10,55,1.93],[12,52,4.02]]);
+phrase(4,'hush',.052,-.37,[[0,60,4.02],[4,62,4.19],[8.12,65,3.87],[12,62,2.32],[14.3,61,1.51]]);
+phrase(5,'shade',.059,-.19,[[0,43,3.64],[4,46,3.5],[8,45,2.27]]);
+phrase(4,'echo',.061,.25,[[7.38,74,2.62],[10,77,1.03,.76],[11,76,2.9,.73],[14.2,73,.98,.47]]);
+harp(4,-.2,[36,48,53,60,69],.089);
+harp(6,.06,[34,46,53,62],.083);
+
+// Each row is contrabass, cello, inner strings, upper two desks, pressure.
+// The rhythm breathes around the downbeats rather than reiterating one pad.
+const ranks=[
+    [38,45,53,62,69,.77],[36,48,55,60,64,.77],[31,43,58,62,67,.85],[33,45,52,57,64,.65],
+    [38,50,57,65,69,1],[36,48,55,62,67,.92],[34,41,53,62,70,.91],[31,43,55,58,62,.96],
+    [38,45,54,62,69,1.19],[34,46,53,62,65,1.05],[31,43,55,59,67,.88],[33,45,52,57,64,.68]
+];
+ranks.forEach(([bass,cello,viola,second,first,w],r)=>{
+    const b=r+8;
+    const pause=b===11||b===19;
+    const end=pause?3.49:4;
+    const line=(key,p,g,n,len=end,at=0)=>note(key,n,times(b,at),times(b,at+len),g*w,p,w);
+    line('pedal',.25,.107,bass);
+    line('tenor',.37,.082,cello);
+    line('inner',-.06,.078,viola);
+    line('hush',.19,.058,second);
+    line('hush',-.37,.051,first);
+    if(b>=11 && b<19) {
+        line('shade',-.28,.069,viola);
+        line('shade',.11,.059,cello);
+    }
+    if(b>=12 && b<=18) {
+        line('stone',.19,.082,bass+12,b===16?3.5:2.2);
+        line('stone',-.3,.052,viola,b===16?3.5:1.9);
+    }
+    if(!pause && b<19) {
+        const accents=b<12?[[0,cello,1],[1.6,viola,.51],[2.33,cello,.62]]:
+            [[0,cello,1],[1.5,viola,.77],[2,cello,.65],[3,viola,.73],[3.5,cello,.55]];
+        for(const [p,n,amp] of accents)line('pulse',.29,amp*.059,n,.39,p+.016*rand());
+    }
+});
+const rise=[[0,50,1.42],[1.5,57,.55],[2,62,2.48],[4.48,60,.58],[5.01,55,1.87],
+    [7,57,1],[8,58,1.48],[9.48,62,.52],[10,65,1.47],[11.46,62,.57],[12,64,2.71]];
+phrase(8,'call',.128,-.21,rise,0,0,.62);
+phrase(8,'line',.104,-.37,[[1.83,65,2.24],[4,64,1.54],[5.55,62,1.54],[7,60,1],[8,62,2],
+    [10,70,1.81],[12,69,2.41,.62]]);
+phrase(11,'inner',.077,.04,[[0,62,1.87],[1.93,61,.98]]);
+const arch=[[.06,57,1.29],[1.43,62,2.04],[3.5,65,.56],[4,64,1.52],[5.49,62,1.4],
+    [6.88,60,1.1],[8,58,1.74],[9.73,62,1.4],[11.15,65,.79],[12,67,1.42],[13.47,65,.48],
+    [14,64,1.41],[15.43,62,.49,.74]];
+phrase(12,'call',.206,-.14,arch);
+phrase(12,'line',.142,-.41,arch,12,.03);
+phrase(12,'stone',.087,.05,arch.slice(0,4),-12,.018,.7);
+phrase(13,'tenor',.087,.41,[[0,52,2.08],[2.1,55,1.91],[4,53,2.62],[6.64,50,1.37],
+    [8,55,1.77],[9.77,48,2.21]]);
+const summit=[[0,66,1.58,1.05],[1.55,69,2.38,1.08],[4,65,1.3],[5.31,62,1.54],
+    [6.88,60,1.13],[8,59,1.5],[9.46,57,1.49],[10.97,55,1.01],[12,57,2.86,.79]];
+phrase(16,'call',.217,-.14,summit);
+phrase(16,'line',.15,-.36,[[0,74,3.89,1.21],[4,77,2.13],[6.14,76,1.21],
+    [7.38,74,2.45],[9.89,71,1],[10.87,69,1.05],[12,67,.89],[12.92,64,1.3,.76],[14.2,61,.6,.61]]);
+phrase(16,'stone',.068,.08,summit.slice(0,6),-12,.022,.95);
+phrase(19,'hush',.082,-.05,[[0,62,1.71],[1.73,61,2.14]]);
+for(const [b,p,n,g] of [[7,3,33,.104],[8,0,38,.34],[9,0,36,.23],[10,0,31,.32],
+    [11,0,33,.43],[12,0,38,.81],[12,3.5,33,.17],[13,0,36,.37],[14,0,34,.46],
+    [15,0,31,.51],[15,2,36,.26],[16,0,38,.86],[17,0,34,.48],[18,0,31,.34],
+    [19,0,33,.28],[20,0,38,.17]])drum(times(b,p)+.011*rand(),n,g);
+for(let i=0;i<19;i++)drum(times(15,2.3+i*.087)+rand()*.007,36,.031+.0041*i);
+suspended(down[8],.008);suspended(down[12],.024);suspended(down[16],.033);
+
+// At the bend the brass recedes. Only the high woodwind finishes the answer.
+phrase(20,'pedal',.069,.27,[[0,38,4.11],[4,36,4],[8,31,4],[12,38,4]]);
+phrase(20,'tenor',.055,.36,[[0,45,2],[2,50,2],[4,48,3.95],[8,46,3.97],[12,45,3.9]]);
+phrase(20,'inner',.051,-.11,[[0,53,4],[4,53,2.9],[6.96,55,1.02],[8,58,2.93],[10.97,57,4.72,.75]]);
+phrase(20,'hush',.053,-.43,[[0,65,4],[4,60,3.9],[8,62,6.94,.7]]);
+phrase(21,'echo',.091,.22,[[3.07,72,.75,.62],[3.88,70,.45,.8],[4.33,69,1.21],
+    [5.54,67,1.46,.88],[7,65,.47,.71],[7.51,62,2.51,.68]]);
+harp(20,.03,[38,45,50,57,65],.124);
+harp(22,-.22,[43,50,58,65],.086);
+harp(23,.19,[38,50,57],.047);
 
 // Shared hall. Pre-roll the end of the cue through the diffusion network,
 // tone filters and gain follower; the hall is already ringing at sample 0.
@@ -353,13 +427,14 @@ function mix(stem,gain,depth) {
         }
     }
 }
-mix(winds,1,.65); mix(strings,1,.54); mix(choir,.88,.94); mix(brass,1.08,.66); mix(skins,1,.62);
+mix(vowels,1,1.57); mix(winds,.92,.93); mix(strings,1,.71);
+mix(choir,.62,1.22); mix(brass,1.06,.72); mix(skins,.93,.76);
 const preroll=6*sampleRate;
 function hall() {
     const lines=[1237,1493,1637,1789,1879,2063,2207,2437,2539,2797,3049,3169,
                  3323,3617,3727,3967].map(array);
     const indices=new Uint16Array(16),damped=array(16);
-    const decay=lines.map(x=>10**(-3*x.length/(sampleRate*3.6)));
+    const decay=lines.map(x=>10**(-3*x.length/(sampleRate*3.89)));
     for (let t=-preroll;t<frames;t++) {
         const i=t<0?frames+t:t;
         let sum=0;
@@ -384,10 +459,10 @@ const raw=Buffer.alloc(8*frames);
 const db=x=>(20*Math.log10(x)).toFixed(1);
 let envelope=0,volume=1,peak=0,power=0;
 const sub=[0,0],body=[0,0],dark=[0,0];
-const expression = [[0,.82],[3.7,.84],[12,.71],[14.7,.64],[15.5,.92],
-    [23,.92],[26.81,.88],[29.45,.69],[30.31,1.03],[37,.99],[40,.96],
-    [42.91,.59],[43.91,1.09],[52,1.02],[57.97,1.18],[63.5,1.1],
-    [68.8,.96],[72.52,.84],[76.5,.78],[81.1,.68],[87,.68],[88.82,.82]];
+const expression = [[0,.96],[3.7,1],[12,.85],[14.7,.79],[17,.95],
+    [23,.94],[26.81,.88],[30.7,.69],[32.35,.97],[39,1.03],[42,1.08],
+    [46.34,.65],[47.22,1.09],[52,1.02],[61.9,1.21],[66,1.09],
+    [69.7,.97],[75.92,.79],[77.87,.95],[82,.85],[88,.79],[95.15,.96]];
 let segment=0;
 for(let t=-preroll;t<frames;t++) {
     const i=t<0?frames+t:t;
@@ -419,7 +494,7 @@ const target=process.argv[3] || path.resolve(__dirname,
     '../../Assets/ShaderLabCourse/Showcase/TidalEye/TradeWind/Resources/TradeWindScore/HighRiver.ogg');
 const encode=spawnSync(process.argv[2]||'ffmpeg',[
     '-loglevel','error','-y','-f','f32le','-ar',String(sampleRate),'-ac','2','-i','pipe:0',
-    '-codec:a','libvorbis','-q:a','7','-metadata','title=The Drowned Road',target],
+    '-codec:a','libvorbis','-q:a','7','-metadata','title=High Water Mark',target],
     {input:raw,windowsHide:true});
 if (encode.error) throw encode.error;
 if (encode.status!==0) throw Error(String(encode.stderr));

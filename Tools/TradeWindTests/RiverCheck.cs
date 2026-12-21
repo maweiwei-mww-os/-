@@ -31,7 +31,7 @@ namespace ShaderLabCourse.Showcase
             GraphicsSettings.defaultRenderPipeline=game.coursePipeline;
             QualitySettings.renderPipeline=game.coursePipeline;
             var args=Environment.GetCommandLineArgs();
-            var dest=Path.GetFullPath("../../output/TradeWind/HighRiver");
+            var dest=Path.GetFullPath("../../output/TradeWind/OldMarch");
             Directory.CreateDirectory(dest);
             game.SetRiver(true);
             foreach(var shader in new[]{Resources.Load<Shader>("TradeWind/HighRiver"),game.GetComponent<MeshRenderer>().sharedMaterial.shader})
@@ -70,21 +70,40 @@ namespace ShaderLabCourse.Showcase
                 Debug.Log("RiverCheck "+name+" "+boat);
             }
             Frame("Departure");
+            SetRiverLens(1);orbitYaw=31;clearing=0;Frame("Rain");SetRiverLens(0);clearing=1;
             for(int j=0;j<500;j++)SailRiver(.033f,1,0,false);
             Frame("Bend");
-            SetRiverLens(1);orbitYaw=28;Frame("Abbey");
+            SetRiverLens(1);orbitYaw=-32;clearing=0;
+            for(int j=0;j<70 && RiverSkiffClear();j++)SailRiver(.033f,1,0,false);
+            Frame("Near");
+            SetRiverLens(2);clearing=1;Frame("Abbey");
             for(int j=0;j<730;j++)SailRiver(.033f,1,0,false);
-            SetRiverLens(2);orbitYaw=70;Frame("Crossing");
+            SetRiverLens(2);orbitYaw=-32;Frame("Crossing");
             SetRiverLens(0);Frame("Reach");
-            for(int j=0;j<1600;j++)SailRiver(.033f,1,0,true);
+            for(int j=0;j<1000;j++)SailRiver(.033f,1,0,true);
+            SetRiverLens(2);orbitYaw=-76;Frame("Stair");
+            SetRiverLens(0);
+            for(int j=0;j<2800;j++)SailRiver(.033f,1,0,true);
             Frame("Source");
-            for(int j=0;j<400;j++)SailRiver(.033f,1,0,true);
-            if(boat.z>TradeWind.RiverValley.End || boat.z<1300)throw new Exception("Navigation failed");
+            for(int j=0;j<680;j++)SailRiver(.033f,1,0,true);
+            if(boat.z!=TradeWind.RiverValley.End)throw new Exception("Navigation failed");
             for(int j=0;j<170;j++)SailRiver(.033f,0,1,false);
             Frame("Return");
+            if(heading<80 || riverSpeed!=0)throw new Exception("Failed to turn in place");
+            RiverStart();
+            for(int j=0;j<360;j++)SailRiver(.033f,-1,-.2f,false);
+            if(boat.z>=0 || riverSpeed>=0 || heading>=0)throw new Exception("Reverse steering failed");
+            riverWeather=1;
+            for(int j=0;j<500;j++)SailRiver(.033f,0,0,false);
+            if(clearing>.01 || riverSpeed!=0)throw new Exception("Overcast or idle failed");
+            riverWeather=2;
+            for(int j=0;j<100;j++)SailRiver(.033f,0,0,false);
+            if(clearing<.99f)throw new Exception("Clearing failed");
+            Debug.Log("RiverCheck cruise, bank, turn, reverse and sky passed");
             RiverStart();
             Object.DestroyImmediate(image);Object.DestroyImmediate(camera);
         }
+        bool RiverSkiffClear()=>TradeWind.RiverShip.Blade(rowPhase,pull).y>-.187f;
 #else
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void RiverProof()
@@ -96,7 +115,7 @@ namespace ShaderLabCourse.Showcase
         }
         System.Collections.IEnumerator TestRiver()
         {
-            const int w=1280,h=720;
+            const int w=1600,h=900;
             yield return null;
             yield return null;
             if(!onRiver || !riverScore || !riverScore.clip || !riverScore.loop || !riverFrame)
@@ -117,7 +136,7 @@ namespace ShaderLabCourse.Showcase
             riverHidden=true;riverPaused=true;
             var target=new RenderTexture(w,h,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Linear);
             var image=new Texture2D(w,h,TextureFormat.RGB24,false,true);
-            string dir=Path.GetFullPath(Path.Combine(Application.dataPath,"../../../../tmp/CloudStudio/RiverFrames"));
+            string dir=Path.GetFullPath(Path.Combine(Application.dataPath,"../../../../tmp/CloudStudio/MarchFrames"));
             Directory.CreateDirectory(dir);
             skyResolution=w;
             // Deterministic steering at 24 Hz. Render and read back the live player passes.
@@ -126,10 +145,11 @@ namespace ShaderLabCourse.Showcase
             {
                 float u=k/575f;
                 SailRiver(1/24f,1,0,false);
-                float dolly=Mathf.SmoothStep(0,1,u);
-                orbitYaw=2+24*dolly;
-                pitch=8-4.1f*dolly;
-                zoom=20-6*dolly;
+                float dolly=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.045f,.935f,u));
+                clearing=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.07f,.63f,u));
+                orbitYaw=28-35*dolly;
+                pitch=4.15f+1.52f*dolly;
+                zoom=8.15f+6.6f*dolly;
                 yield return null;
                 WriteImage(target,image,Path.Combine(dir,k.ToString("D4")+".jpg"));
                 if(k%96==0)Debug.Log("River proof frame "+k+" at "+boat);
