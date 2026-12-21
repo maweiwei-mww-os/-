@@ -64,6 +64,17 @@ Shader "Hidden/TradeWind/HighRiver"
             #pragma fragment splashColour
             ENDHLSL
         }
+        Pass
+        {
+            Name "Runoff from wheel paddles"
+            ZWrite Off ZTest Always
+            Blend SrcAlpha OneMinusSrcAlpha
+            ColorMask RGB
+            HLSLPROGRAM
+            #pragma vertex paddleDrip
+            #pragma fragment splashColour
+            ENDHLSL
+        }
     }
     Fallback Off
 }

@@ -4,6 +4,7 @@
  * Render from the repository root with Node and an FFmpeg build with libvorbis:
  *   node Tools/TradeWindScore/River.cjs [path/to/ffmpeg]
  * The second optional argument overrides the .ogg destination.
+ * Set TRADEWIND_CUE=orchard for the spring village score.
  */
 'use strict';
 const path = require('node:path');
@@ -11,7 +12,9 @@ const fs = require('node:fs');
 const {spawnSync} = require('node:child_process');
 const {min, max, ceil, round, exp, sin, cos, sqrt, PI} = Math;
 const tau = 2*PI, sampleRate = 48000;
-const bars = [4.31,4.22,4.05,4.37,3.95,4.15,3.60,3.67,
+const orchard=process.env.TRADEWIND_CUE==='orchard';
+const bars = orchard ? Array.from({length:32},(_,i)=>[2.708,2.666,2.691,2.765,2.672,2.642,2.71,2.836][i%8]) :
+             [4.31,4.22,4.05,4.37,3.95,4.15,3.60,3.67,
               3.84,3.73,3.47,3.66,3.84,3.75,3.49,3.64,
               3.77,4.20,3.38,4.61,4.48,4.22,4.11,4.64];
 const down = [0];
@@ -303,6 +306,48 @@ function phrase(bar,key,volume,pan,part,transpose=0,delay=0,pressure=1){
 
 console.time('render');
 console.log('Downbeats',down.map(x=>x.toFixed(2)).join(' '));
+if (orchard) {
+    // A little river dance in G. The flute hands its refrain to the violins
+    // across the middle eight. Sustain the last D into the opening pluck.
+    const chords=[
+        [43,50,59,62,67],[38,50,57,62,66],[40,47,55,59,64],[36,48,55,60,64],
+        [43,50,55,59,62],[45,52,57,60,64],[38,50,55,57,62],[38,50,54,57,62],
+        [36,48,55,60,64],[43,50,55,59,62],[45,52,57,60,64],[40,47,55,59,64],
+        [36,48,55,60,64],[43,50,55,59,62],[38,50,54,57,62],[43,50,55,59,62]];
+    const tunes=[
+        [[.5,67,.42],[1,71,.9],[2,74,1.31],[3.5,76,.39]],
+        [[0,74,1.4],[1.5,69,.4],[2,66,1.19],[3.25,67,.32],[3.6,69,.29]],
+        [[0,71,1.4],[1.5,74,.36],[2,76,.87],[3,79,.78]],
+        [[0,76,2.6],[3,74,.39],[3.5,72,.37]],
+        [[0,71,.87],[1,69,.43],[1.5,67,.42],[2,62,1.46]],
+        [[0,64,.86],[1,67,.87],[2,69,.42],[2.5,71,.44],[3,72,.73]],
+        [[0,74,1.9],[2,79,.72],[3,76,.84]],
+        [[0,74,2.75]],
+        [[0,76,1.43],[1.5,74,.42],[2,72,1.4],[3.5,67,.35]],
+        [[0,71,1.89],[2,62,.9],[3,67,.46],[3.5,71,.38]],
+        [[0,72,1.36],[1.5,71,.41],[2,69,.82],[3,67,.89]],
+        [[0,64,2.36],[2.5,67,.38],[3,71,.33],[3.5,74,.34]],
+        [[0,76,1.27],[1.5,79,.31],[2,81,1.38],[3.5,79,.34]],
+        [[0,74,1.16],[1.25,71,.52],[2,67,1.61]],
+        [[0,69,.72],[1,71,.52],[1.62,72,.31],[2,69,1.31],[3.5,66,.35]],
+        [[0,67,2.83]]];
+    for (let b=0;b<32;b++) {
+        const j=b%16,c=chords[j],bridge=b>=16&&b<24;
+        const size=b<7?.74:b<16?.92:b<24?1.02:b<29?1.13:.78;
+        harp(b,0,[c[0],c[1],c[3]],.141*size);
+        [2,4,3,1,2,3,4].forEach((degree,k)=>{
+            if((b%4===3 && k>4) || (b<4&&k===2)) return;
+            harp(b,.5*(k+1)+.014*rand(),[c[degree]+(k===6&&b%2?12:0)],size*(k%2?.058:.089));
+        });
+        phrase(b,'tenor',.047*size,.36,[[0,c[0]+12,3.72]]);
+        if(b>=3)phrase(b,'hush',.043*size,-.22,[[0,c[2],3.91]]);
+        if(b>6&&b<30)phrase(b,'pulse',.052*size,.24,[[0,c[0],.68],[1.54,c[1],.32,.56],[2,c[0],.61,.84],[3,c[2],.31,.66]]);
+        if(!bridge)phrase(b,'echo',.111*size,.04,tunes[j]);
+        if(bridge||b>=24&&b<30)phrase(b,'line',.064*size,-.22,tunes[j],0,.022,.72);
+        if(bridge)phrase(b,'echo',.063,.29,[[1.51,c[3]+12,.42],[2.01,c[4]+12,1.33]]);
+        if([3,7,11,15,23,31].includes(b))harp(b,3.11,[c[2],c[3],c[4],c[2]+12],.069);
+    }
+} else {
 breathSong(0,river,.186,-.05);
 chorus(0,river,.108,-1);
 breathSong(2,reply,.181,-.05);
@@ -413,6 +458,7 @@ phrase(21,'echo',.091,.22,[[3.07,72,.75,.62],[3.88,70,.45,.8],[4.33,69,1.21],
 harp(20,.03,[38,45,50,57,65],.124);
 harp(22,-.22,[43,50,58,65],.086);
 harp(23,.19,[38,50,57],.047);
+}
 
 // Shared hall. Pre-roll the end of the cue through the diffusion network,
 // tone filters and gain follower; the hall is already ringing at sample 0.
@@ -459,7 +505,7 @@ const raw=Buffer.alloc(8*frames);
 const db=x=>(20*Math.log10(x)).toFixed(1);
 let envelope=0,volume=1,peak=0,power=0;
 const sub=[0,0],body=[0,0],dark=[0,0];
-const expression = [[0,.96],[3.7,1],[12,.85],[14.7,.79],[17,.95],
+const expression = orchard ? [[0,1.12],[down.at(-1),1.12]] : [[0,.96],[3.7,1],[12,.85],[14.7,.79],[17,.95],
     [23,.94],[26.81,.88],[30.7,.69],[32.35,.97],[39,1.03],[42,1.08],
     [46.34,.65],[47.22,1.09],[52,1.02],[61.9,1.21],[66,1.09],
     [69.7,.97],[75.92,.79],[77.87,.95],[82,.85],[88,.79],[95.15,.96]];
@@ -491,10 +537,10 @@ for(let t=-preroll;t<frames;t++) {
 if(!Number.isFinite(power) || !(peak>0)) throw Error('Invalid render');
 console.log('Mix RMS',db(sqrt(power/(2*frames))),'peak',db(peak),'dBFS');
 const target=process.argv[3] || path.resolve(__dirname,
-    '../../Assets/ShaderLabCourse/Showcase/TidalEye/TradeWind/Resources/TradeWindScore/HighRiver.ogg');
+    '../../Assets/ShaderLabCourse/Showcase/TidalEye/TradeWind/Resources/TradeWindScore/'+(orchard?'Orchard':'HighRiver')+'.ogg');
 const encode=spawnSync(process.argv[2]||'ffmpeg',[
     '-loglevel','error','-y','-f','f32le','-ar',String(sampleRate),'-ac','2','-i','pipe:0',
-    '-codec:a','libvorbis','-q:a','7','-metadata','title=High Water Mark',target],
+    '-codec:a','libvorbis','-q:a','7','-metadata',orchard?'title=Orchard Ferry':'title=High Water Mark',target],
     {input:raw,windowsHide:true});
 if (encode.error) throw encode.error;
 if (encode.status!==0) throw Error(String(encode.stderr));

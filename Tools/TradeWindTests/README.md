@@ -1,10 +1,10 @@
 # 追风号 · 同一场景的构建与测试
 
-## 雪岭长河
+## 花溪渡
 
 在根目录运行 `Tools/TradeWindFilm/Stage.ps1 -Unified`，然后将 `Tools/TradeWindTests/RiverCheck.cs` 复制到 `tmp/HorizonStudio/Assets`。测试与主场景的 `TidalEye` 共享同一程序集。用工程版本的 Unity 指定这个临时工程，传入 `-batchmode -quit -buildTarget Win64 -force-d3d11 -executeMethod ShaderLabCourse.Showcase.TidalEye.RiverCheck`。保留显卡渲染，不要传入 `-nographics`。
 
-检查会验证 Shader 编译、岸边网格、桨声音频、起桨与停桨后余波、航程边界、原地转向、倒船和天气过渡，在 `output/TradeWind/RidgeLight` 写出实机截图。重点对照 `FirstPull`、`Drive` 和 `Recovery` 的桨叶位置。附加 `-makePlayer` 会检查乐曲长度，并在同一目录构建 Windows 试玩版。用 `-batchmode -force-d3d11 -river-proof` 启动这份试玩版可检查开场、原章节切换和桨声播放，再按每秒 24 帧输出 576 帧至 `tmp/CloudStudio/RidgeFrames`。该开关不采集声音，正常试玩不自动航行。
+检查会验证 Shader 编译、河岸、村庄、花树和游禽网格、桨声音频、起桨与停桨后余波、航程边界、原地转向、倒船和天气过渡，在 `output/TradeWind/Orchard` 写出实机截图。重点对照 `FirstPull`、`Drive` 和 `Recovery` 的桨叶位置，用 `Mill`、`Near` 和 `Traveller` 检查近岸和人物。附加 `-makePlayer` 会检查乐曲长度，并在同一目录构建 Windows 试玩版。用 `-batchmode -force-d3d11 -river-proof` 启动这份试玩版可检查开场、原章节切换和桨声播放，再按每秒 24 帧输出 576 帧至 `tmp/CloudStudio/OrchardFrames`。该开关不采集声音，正常试玩不自动航行。
 
 ## 原章节
 

@@ -102,8 +102,8 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 {
                     int a=wood.v.Count;
                     V curl=x*(.042f+.31f*Breeze())+V.up*(Breeze()*.37f-.16f);
-                    var baseCol=new Color(.115f,.112f,.059f,.2f);
-                    var mid=new Color(.393f,.348f,.147f,.2f);
+                    var baseCol=new Color(.15f,.202f,.068f,.2f);
+                    var mid=new Color(.33f,.475f,.132f,.2f);
                     V knee=V.Lerp(root,tip,.63f)+curl*.32f+V.up*.09f;
                     wood.Add(root-side,baseCol,0,0);
                     wood.Add(root+side,baseCol,1,0);
@@ -218,9 +218,9 @@ namespace ShaderLabCourse.Showcase.TradeWind
             float rot=PI*U();
             int type=tuft?3:rng.Next(3);
             float width=h*(type==2?.24f+U()*.135f:.41f+U()*.29f);
-            Color leaves=Color.Lerp(new Color(.091f,.137f,.119f),new Color(.345f,.339f,.148f),tint);
-            leaves=Color.Lerp(leaves,new Color(.639f,.323f,.082f),SmoothStep(0,1,InverseLerp(.52f,1,tint)));
-            if(type==2)leaves=Color.Lerp(leaves,new Color(.065f,.121f,.105f),.72f);
+            Color leaves=Color.Lerp(new Color(.132f,.237f,.147f),new Color(.363f,.507f,.155f),tint);
+            leaves=Color.Lerp(leaves,new Color(.621f,.662f,.179f),SmoothStep(0,1,InverseLerp(.52f,1,tint)));
+            if(type==2)leaves=Color.Lerp(leaves,new Color(.081f,.184f,.136f),.69f);
             p-=V.up*(h*(tuft?.35f:.12f));
             for(int j=0;j<(tuft?3:2);j++)
             {

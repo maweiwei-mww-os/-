@@ -31,10 +31,12 @@ namespace ShaderLabCourse.Showcase
             GraphicsSettings.defaultRenderPipeline=game.coursePipeline;
             QualitySettings.renderPipeline=game.coursePipeline;
             var args=Environment.GetCommandLineArgs();
-            var dest=Path.GetFullPath("../../output/TradeWind/RidgeLight");
+            var dest=Path.GetFullPath("../../output/TradeWind/Orchard");
             Directory.CreateDirectory(dest);
             game.SetRiver(true);
-            if(!game.riverCrags || game.riverCrags.vertexCount<100 || game.riverBridge.vertexCount<100)
+            if(!game.riverCrags || game.riverCrags.vertexCount<100 || game.village.houses.vertexCount<100
+                || game.village.wheel.vertexCount<100 || game.garden.vertexCount<100
+                || game.wildlife.lilies.vertexCount<100 || game.wildlife.swan.vertexCount<100)
                 throw new Exception("Missing riverbank meshes");
             foreach(string cueName in new[]{"Catch","Lift"})
                 for(int k=1;k<=6;k++)
@@ -51,7 +53,7 @@ namespace ShaderLabCourse.Showcase
             if(game.valley==null)throw new Exception("Missing river");
             game.WriteRiverFrames(dest);
             if(Array.IndexOf(args,"-makePlayer")<0)return;
-            var cue=Resources.Load<AudioClip>("TradeWindScore/HighRiver");
+            var cue=Resources.Load<AudioClip>("TradeWindScore/Orchard");
             if(!cue || cue.length<40)throw new Exception("River cue not ready");
             Debug.Log("RiverCheck score seconds "+cue.length);
             PlayerSettings.companyName="TradeWind"; PlayerSettings.productName="Trade Wind";
@@ -86,9 +88,11 @@ namespace ShaderLabCourse.Showcase
             Frame("Still");
             if(pass.GetFloat("_CutActive")>.5f)throw new Exception("Idle blade still kicking");
             RiverStart();
-            for(int j=0;j<500;j++)SailRiver(.033f,1,0,false);
+            for(int j=0;j<285;j++)SailRiver(.033f,1,0,false);
+            SetRiverLens(1);orbitYaw=36;Frame("Mill");SetRiverLens(0);
+            for(int j=0;j<215;j++)SailRiver(.033f,1,0,false);
             Frame("Bend");
-            SetRiverLens(1);orbitYaw=32;clearing=0;
+            SetRiverLens(1);orbitYaw=62;clearing=.95f;
             for(int j=0;j<70 && RiverSkiffClear();j++)SailRiver(.033f,1,0,false);
             Frame("Near");
             for(int j=0;j<4;j++)SailRiver(.025f,1,0,false);
@@ -96,7 +100,7 @@ namespace ShaderLabCourse.Showcase
             for(int j=0;j<17;j++)SailRiver(.025f,1,0,false);
             Frame("Recovery");
             orbitYaw=159;Frame("Traveller");
-            SetRiverLens(2);clearing=1;Frame("Abbey");
+            SetRiverLens(2);clearing=1;Frame("Orchard");
             for(int j=0;j<730;j++)SailRiver(.033f,1,0,false);
             SetRiverLens(2);orbitYaw=32;Frame("Crossing");
             SetRiverLens(0);Frame("Reach");
@@ -171,7 +175,7 @@ namespace ShaderLabCourse.Showcase
             riverHidden=true;riverPaused=true;
             var target=new RenderTexture(w,h,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Linear);
             var image=new Texture2D(w,h,TextureFormat.RGB24,false,true);
-            string dir=Path.GetFullPath(Path.Combine(Application.dataPath,"../../../../tmp/CloudStudio/RidgeFrames"));
+            string dir=Path.GetFullPath(Path.Combine(Application.dataPath,"../../../../tmp/CloudStudio/OrchardFrames"));
             Directory.CreateDirectory(dir);
             skyResolution=w;
             // Deterministic steering at 24 Hz. Render and read back the live player passes.
@@ -182,10 +186,10 @@ namespace ShaderLabCourse.Showcase
                 float u=k/575f;
                 SailRiver(1/24f,1,0,false);
                 float dolly=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.045f,.935f,u));
-                clearing=1-.45f*Mathf.Pow(Mathf.Sin(u*3.141593f),4);
-                orbitYaw=11.2f+21*dolly;
+                clearing=1-.14f*Mathf.Pow(Mathf.Sin(u*3.141593f),4);
+                orbitYaw=11.2f+21*dolly+82*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.395f,1.04f,u));
                 pitch=4.8f-.62f*dolly;
-                zoom=10.07f-2.54f*dolly;
+                zoom=10.07f-1.83f*dolly;
                 yield return null;
                 WriteImage(target,image,Path.Combine(dir,k.ToString("D4")+".jpg"));
                 if(k%96==0)Debug.Log("River proof frame "+k+" at "+boat);

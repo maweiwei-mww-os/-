@@ -10,21 +10,21 @@ namespace ShaderLabCourse.Showcase.TradeWind
     internal sealed class RiverValley
     {
         public readonly Mesh ground, trees, stones, birds, bank;
-        public readonly Texture2D leaves;
-        public readonly Matrix4x4 keep = Matrix4x4.TRS(new V(-115,0,524),Quaternion.Euler(0,-70,0),V.one);
+        public readonly Texture2D leaves,channelEdges;
         public const float Start=-159, End=1440;
         static float N(float x,float z)=>PerlinNoise(x+134.37f,z+86.91f)-.475f;
         static float S(float a,float b,float v)=>SmoothStep(0,1,InverseLerp(a,b,v));
         static float Hump(float x)=>Exp(-x*x);
 
-        // West is a long fault scarp, east is a gravel fan. The opening is wide
-        // enough to see the wall in profile before the channel swings behind it.
-        static float West(float z)
+        // The settlement follows a sheltered bank. Construction and steering
+        // both depend on this curve, in world coordinates, metres from centre.
+        public static float VillageShore(float z)
         {
-            float wall=-115+(z-524)*.36397f;
-            float edge=-78-33*Sin(z*.0105f)+58*Sin(z*.0048f)-61*Hump((z-232)/122);
-            return Lerp(edge,wall,S(95,350,z)*S(944,696,z));
+            float bend=73+27*Sin(z*.0105f)-37*Sin(z*.0048f)+36*Hump((z-288)/112);
+            float lane=36+.18f*(z-90)+1.7f*Sin((z-92)*.062f);
+            return Lerp(bend,lane,S(8,67,z)*S(278,179,z));
         }
+        static float West(float z)=>-VillageShore(z);
         static float East(float z)
         {
             float bank=95-26*Sin(z*.0157f+.55f)+71*Sin(z*.0047f-.4f)+65*Hump((z-916)/174);
@@ -33,8 +33,8 @@ namespace ShaderLabCourse.Showcase.TradeWind
         }
         static float Bar(float z)=>Max(0,East(z)-(38+.018f*Abs(z-195)))*Hump((z-195)/88);
         public static float Axis(float z)=>(West(z)+East(z)-Bar(z))*.5f;
-        public static float Width(float z)=>Max(38,(East(z)-Bar(z)-West(z))*.5f);
-        public static float Clearance(float z)=>Lerp(17,23,S(39,84,z));
+        public static float Width(float z)=>Max(14,(East(z)-Bar(z)-West(z))*.5f);
+        public static float Clearance(float z)=>Min(Width(z)-6,Lerp(12.8f,19,S(117,235,z)));
         // Bed and water share the lip of each ledge, in the watch's coordinates.
         internal static float RillX(float z)=>-169.8f+2.37f*Sin(.107f*z)+1.15f*Cos(z*.319f)+.047f*z;
         internal static float RillY(float z)=>.254f*z+16*S(8,16,z)+14*S(28,34,z)+18*S(61,67,z)+4*S(77,88,z);
@@ -60,6 +60,9 @@ namespace ShaderLabCourse.Showcase.TradeWind
         internal static float Height(float x,float z)
         {
             float w=West(z)-x,e=x-East(z);
+            float town=S(14,59,z)*S(307,204,z);
+            if(w> -5 && town==1 && w<75)
+                return Meadow(w,z);
             float margin=Max(w,e);
             float d=Max(margin,Max(-z-198,z-1490));
             d+=10*N(z*.023f,x*.016f)+4*N(x*.128f,z*.095f);
@@ -75,41 +78,31 @@ namespace ShaderLabCourse.Showcase.TradeWind
             float high=S(213,1570,d);
             float ridges=.44f-Abs(N(u*.0012f,v*.0014f))+.24f*N(u*.0027f,v*.003f);
             float slope=.29f+.34f*f+.42f*rib;
-            float wall=(.39f+.61f*Hump((z-440)/348))*(1-S(360,980,d));
-            float west=slope+wall;
+            float west=slope*.76f+.04f*Hump((z-419)/256);
             float east=Max(.067f,slope*.49f)+.081f*Hump((z-1050)/248);
             float scarp=S(-108,110,w-e);
             float side=Min(660,d)*Lerp(east,west,scarp);
             float summit=394+442*ridges+578*f+214*N(u/480,v/610)+
                           276*Hump((x-530)/650)*Hump((z-3160)/565);
             if(d>340)summit=Lerp(summit,Divide(x,z,u,v,summit*.88f),S(340,880,d));
-            float land=Lerp(side,summit,high)+S(6,77,d)*(r+55*(.27f-rib))*(1-.48f*far);
+            float land=Lerp(side,summit*.652f,high)+S(6,77,d)*(r+38*(.27f-rib))*(.55f-.24f*far);
             land*=1-.29f*Hump((x-227)/508)*Hump((z-2635)/336);
             float saddle=S(1250,1990,z)*S(3180,2270,z)*Hump((x-88)/690);
             land*=1-.43f*saddle;
-            // Keep the watch attached to a continuous inclined bed of rock.
-            float localX=.34202f*(x+115)+.93969f*(z-524);
-            float localZ=-.93969f*(x+115)+.34202f*(z-524);
-            float terrace=S(315,160,Abs(localX))*S(370,186,localZ)*S(-26,0,localZ);
-            float folded=10*N((localX-.56f*localZ)*.089f,localZ*.06f)+.57f*r;
-            float stairMask=S(45,19,Abs(localX+9));
-            land=Lerp(land,localZ*.9f+Lerp(folded,Clamp(.14f*r,-4.3f,3.6f),stairMask),terrace);
             float shoal=Hump((z-248)/126)+.65f*Hump((z-1160)/173);
             float beach=Lerp(.154f-.113f*shoal,.29f,scarp);
             float coast=d*beach+1.1f*N(x*.13f,z*.095f)+.34f*N(x*.43f,z*.42f);
             float rise=S(1,Lerp(32+43*shoal,16,scarp),d);
-            float lip=land*.091f+.036f*(x-.64f*z)+.39f*N(z/67,x/52);
-            float shelf=SmoothStep(0,1,S(.13f,.76f,lip-Floor(lip)))-(lip-Floor(lip));
-            land+=11*shelf*scarp*S(5,46,d)*(1-terrace*stairMask)*(1-S(255,489,d));
             float cape=S(-1,7,e)*Hump((z-35)/18)*Hump((x-28)/29);
             float ground=Max(apron,Lerp(coast,Max(d*.091f,land),rise)+cape*(5.2f+4.2f*N(x*.14f,z*.061f)));
-            if(localX< -143 && localX> -193 && localZ> -9 && localZ<116)
-            {
-                float channel=Abs(localX-RillX(localZ));
-                float fault=RillY(localZ)-2.85f+S(1,9,channel)*(6+5.9f*N(x*.38f,z*.43f));
-                return Lerp(ground,fault,S(17,4,channel)*S(-9,1,localZ)*S(115,81,localZ));
-            }
+            if(w>-9 && w<158 && town>0)ground=Lerp(ground,Meadow(w,z),town*S(158,75,w)*S(-9,-5,w));
             return ground;
+        }
+        static float Meadow(float d,float z)
+        {
+            float terrace=S(11,61,d);
+            return .36f*Min(d,3)+.075f*Max(0,d-3)+terrace*(.192f*d+4.55f*N(z*.029f,d*.032f))
+                +.17f*N(d*.41f,z*.14f)+.095f*N(z*.87f,d*.46f);
         }
         static Mesh Surface(string label,List<V> points,List<int> indices,List<Color32> colors=null,List<Vector2> uv=null)
         {
@@ -125,6 +118,21 @@ namespace ShaderLabCourse.Showcase.TradeWind
         float U()=> (float)rng.NextDouble();
         public RiverValley()
         {
+            // Distance to the banks drives the underwater gravel shelf. The
+            // curve is in sailing coordinates at one-metre intervals from z=-256.
+            var edges=new Color[2048];
+            for(int k=0;k<edges.Length;k++)
+            {
+                float z=k-256;
+                edges[k]=new Color(-East(z)+Bar(z),-West(z),0,1);
+            }
+            channelEdges=new Texture2D(edges.Length,1,TextureFormat.RGBAHalf,false,true)
+            {
+                name="River / channel survey",hideFlags=HideFlags.HideAndDontSave,
+                filterMode=FilterMode.Bilinear,wrapMode=TextureWrapMode.Clamp
+            };
+            channelEdges.SetPixels(edges);
+            channelEdges.Apply(false,true);
             var verts=new List<V>(370000);
             var tris=new List<int>(2150000);
             var shade=new List<Color32>();
@@ -161,10 +169,8 @@ namespace ShaderLabCourse.Showcase.TradeWind
                     float slope=Abs(verts[a-1].y-y)/(xs[i]-xs[i-1])+Abs(verts[b].y-y)/(zs[j]-zs[j-1]);
                     float cluster=N(x*.017f,z*.011f)+.41f*N(z*.077f,x*.062f);
                     bool west=x<Axis(z);
-                    float along=.34202f*(x+115)+.93969f*(z-524);
-                    if(west && along> -42 && along<25 && y<124)continue;
-                    if(west && Abs(along)<165 && y>86 && y<190)continue;
-                    if(west && Abs(along+169)<6 && y<88)continue;
+                    if(west && z>53 && z<211 && -x<VillageShore(z)+65)continue;
+                    if(!west && z>9 && z<67 && x<39)continue;
                     if(y<4.4f && U()<(west?.72f:.42f))
                     {
                         float r=(.25f+1.55f*Pow(U(),3))*(west?1.16f:.47f);
@@ -177,7 +183,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
                     if(y>-.12f && y<1.94f && U()<.017f)undergrowth.Snag(p);
                     if(!west && Bar(z)>16 && x<East(z)-12)continue;
                     if(y>.96f && y<26 && slope<1.6f && U()<.48f+cluster)undergrowth.Sedges(p);
-                    if(y<1.3f || slope>1.46f || cluster<(west?-.129f:-.187f) || U()>.81f+cluster-y*.0025f)continue;
+                    if(y<1.3f || slope>1.46f || cluster<(west?-.035f:-.08f) || U()>.72f+cluster-y*.0029f)continue;
                     float h=(3.5f+9.7f*U())*(.91f+cluster*.52f);
                     float tint=Clamp01(.31f+N(x*.018f,z*.013f)+.29f*U()+.28f*N(x*.09f,z*.082f));
                     undergrowth.Grove(p,h,tint);
@@ -186,11 +192,11 @@ namespace ShaderLabCourse.Showcase.TradeWind
             }
             // Give the first bend a foreground at human scale, plus a few
             // recognisable trees and overhangs farther downstream.
-            foreach(float z in new[]{33f,41f,75f,314f,409f,615f,882f,1105f,1217f,1406f})
+            foreach(float z in new[]{75f,314f,409f,615f,882f,1105f,1217f,1406f})
             {
                 float x=East(z)+5;
                 V root=new V(x,Height(x,z)-.42f,z);
-                undergrowth.Alder(root,z==33?12.4f:7.4f+U()*5,-1);
+                undergrowth.Alder(root,7.4f+U()*4,-1);
                 for(int k=0;k<24;k++)
                 {
                     float rz=z+(U()-.5f)*15,rx=East(rz)+U()*6-1.8f;
@@ -207,13 +213,37 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 float y=Height(x,z);
                 if(y<-.06f)continue;
                 var pt=new V(x,y,z);
-                if(U()<.34f)Boulder(pt-V.up*.11f,.27f+U()*1.06f,rocks,faces);
+                if(U()<.12f)Boulder(pt-V.up*.11f,.23f+U()*.49f,rocks,faces);
                 if(y>.35f)
                 {
                     undergrowth.Sedges(pt);
                     if(U()<.21f)undergrowth.Grove(pt,1.16f+2.3f*U(),U()*.81f);
                 }
                 if(y<1.7f && k%65==0)undergrowth.Snag(pt);
+            }
+            // Break up the grass/water seam with low irregular drifts. Leave
+            // the mill race clear and keep objects below the deck of the pier.
+            for(int patch=0;patch<43;patch++)
+            {
+                float centre=55+U()*148;
+                if(Abs(centre-99)<9)continue;
+                float reach=U()*2.4f-.11f;
+                float height=.4f+.52f*U();
+                for(int j=0;j<22;j++)
+                {
+                    float z=centre+(U()+U()-1)*8;
+                    float offset=reach+(U()+U()-1)*2.4f;
+                    float x=West(z)-offset;
+                    float y=Height(x,z);
+                    if(y<-.44f)continue;
+                    var pt=new V(x,y,z);
+                    if(j%3!=0 && y>-.22f)undergrowth.Sedges(pt);
+                    else
+                    {
+                        float size=height*(.11f+.88f*Pow(U(),2.1f));
+                        Boulder(pt-V.up*(size*.15f),size,rocks,faces);
+                    }
+                }
             }
             // Small-scale ground occlusion and the exposure of each slope.
             int stride=xs.Count;

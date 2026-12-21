@@ -3,6 +3,9 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
 float4x4 _Film, _Pose, _HighSun, _NearSun;
+float4x4 _MillSun;
+sampler2D _WheelDepth;
+float3 _Mill, _Axle;
 float3 _RiverEye, _Ahead, _High, _Across, _Sun, _Hull;
 float4 _Sailing, _Texel;
 float _Kind, _InMirror, _Overcast;
@@ -58,13 +61,18 @@ float daylight(sampler2D map,float3 sc,float pixel,float bias)
 }
 float sunlit(float3 p,float3 normal)
 {
-    float3 uvw=mul(_HighSun,float4(p+.6*normal,1)).xyz;
-    float large=daylight(_MountainDepth,uvw,1./4096.,.00023);
+    float3 uvw=mul(_HighSun,float4(p+.102*normal,1)).xyz;
+    float large=daylight(_MountainDepth,uvw,1./4096.,.000091);
     float radius=length(p-_Hull);
     if(radius<23.)
     {
         float ship=daylight(_ShipDepth,mul(_NearSun,float4(p+.018*normal,1)).xyz,1./768.,.0012);
         large*=lerp(ship,1.,smoothstep(17.,23.,radius));
+    }
+    if(distance(p,_Mill)<17.)
+    {
+        float wheel=daylight(_WheelDepth,mul(_MillSun,float4(p+.023*normal,1)).xyz,1./512.,.0015);
+        large*=lerp(wheel,1.,smoothstep(13.,17.,distance(p,_Mill)));
     }
     return large;
 }
@@ -104,10 +112,14 @@ float4 atmosphere(Film i):SV_Target
     float t=_Sailing.x;
     float2 sphere=float2(.316+atan2(rd.x,rd.z)*.159155+.00012*t,.525+.31831*asin(saturate(rd.y*1.19)));
     float3 exposure=tex2Dlod(_Weather,float4(sphere,0,.28)).rgb;
-    float3 sky=pow(saturate(3.9*exposure/(.61+3.5*exposure)),.45);
-    sky=lerp(luminance(sky).xxx,sky,.71)*float3(1.,1.,1.015);
-    float blueBreak=smoothstep(.09,.64,rd.y+.28*rd.x)*_Row.z;
-    sky=lerp(sky,float3(.46,.63,.84),blueBreak*(1-smoothstep(.745,.91,sky.r)));
+    float lightSky=saturate((luminance(exposure)-.31)*1.01);
+    float noon=_Row.z;
+    float3 horizon=lerp(float3(.79,.876,.951),float3(.881,.943,.948),noon);
+    float3 zenith=lerp(float3(.412,.614,.822),float3(.139,.485,.789),noon);
+    float3 sky=lerp(horizon,zenith,smoothstep(.035,.484,rd.y)*.955);
+    float3 puffs=lerp(float3(.716,.809,.905),float3(1.17,1.107,.99),lightSky);
+    float curl=fbm(rd.xz*float2(3.4,6.3)/max(.137,rd.y)+t*.004);
+    sky=lerp(sky,puffs,smoothstep(.48,.882,lightSky*.53+curl*.84-.07)*.49);
     float3 cloud=0;
     float through=1;
     [branch] if(rd.y>.026 && _Overcast>.5)
@@ -116,13 +128,13 @@ float4 atmosphere(Film i):SV_Target
         float3 p=_RiverEye+rd*((833-_RiverEye.y)/rd.y+ds*samples(i.pos.xy+.5).r);
         [loop] for(int n=0;n<24;n++)
         {
-            float d=density(p,t,0);
+            float d=saturate((density(p,t,0)-.405-.272*noon)*3.2);
             if(d>.005)
             {
                 float cover=density(p+_Sun*156,t,1)+.63*density(p+_Sun*407,t,1.5);
                 float light=exp(-1.51*cover);
-                float3 tint=lerp(float3(.387,.421,.489),float3(.796,.802,.86),saturate((p.y-813)*.0015));
-                tint+=float3(.39,.353,.302)*light;
+                float3 tint=lerp(float3(.636,.741,.842),float3(.967,.986,1.),saturate((p.y-813)*.002));
+                tint+=float3(.424,.396,.33)*sqrt(light);
                 float a=1.-exp(-ds*.0056*d);
                 cloud+=tint*a*through;
                 through*=1.-a;
@@ -130,21 +142,15 @@ float4 atmosphere(Film i):SV_Target
             }
             p+=rd*ds;
         }
-        sky=lerp(sky,cloud+through*sky,smoothstep(.026,.079,rd.y)*.63);
+        sky=lerp(sky,cloud+through*sky,smoothstep(.05,.19,rd.y)*.86);
     }
-    // Cracks in a darker high cloud deck send a warm key over the shoulder
-    // of the valley. The reflected hemisphere shares this exact luminance.
-    float ridgeLight=exp(-5.3*length((rd.xz-float2(.071,.934))*float2(1,.5))-7.*abs(rd.y-.302));
-    float grain=fbm((rd.xz/max(.13,rd.y))*2.6+float2(.008*t,0));
-    float cut=saturate((luminance(sky)-.64)*2.86+(grain-.5)*1.17+.5*ridgeLight);
-    float3 storm=lerp(float3(.168,.219,.275),float3(.71,.789,.846),cut);
-    storm=lerp(storm,float3(1.15,.999,.749),saturate(ridgeLight*(.34+cut)));
-    storm+=float3(.97,.849,.625)*pow(cut,7.)*(.14+.66*ridgeLight);
-    sky=lerp(float3(.814,.83,.842),lerp(sky,storm,.91*_Row.z),smoothstep(.0,.24,rd.y)*(.47+.53*_Row.z));
+    float halo=pow(saturate(dot(rd,_Sun)),12.);
+    sky+=float3(.412,.354,.25)*halo;
     return float4(sky,9000);
 }
 float4 skyCopy(Film i):SV_Target{return tex2D(_Atmosphere,i.uv);}
 
+#include "RiverGarden.hlsl"
 struct Form
 {
     float3 p:POSITION;
@@ -165,6 +171,8 @@ Vary shape(Form a)
     Vary o;
     float t=_Sailing.x;
     if(_Kind==4)Rowing(a.p,a.n,a.c,a.uv,_Row.x,_Row.y);
+    if(_Kind==8)gardenWind(a.p,a.n,a.c,a.uv,t);
+    if(_Kind==7 && a.c.a>.97)a.p.z+=a.uv.y*.146*sin(t*3.12+a.p.x*2.7+a.p.y*.83);
     if(_Kind==6 && a.c.a<.35)a.p.x+=.092*a.uv.y*sin(t*1.74+dot(a.p.xz,float2(.18,.32)));
     if(_Kind==6 && a.c.a>.36 && a.c.a<.45)
     {
@@ -206,13 +214,14 @@ Vary shadowVertex(Form a)
 {
     Vary o=shape(a);
     if(_Kind==4)o.pos=mul(_NearSun,float4(o.p,1));
+    else if(_Kind==11)o.pos=mul(_MillSun,float4(o.p,1));
     else o.pos=mul(_HighSun,float4(o.p,1));
     return o;
 }
 float castDepth(Vary i):SV_Target
 {
     if(_Kind==3)clip(tex2D(_Pines,i.uv).a-.36);
-    if(_Kind==2 && abs(i.c.a-.26)<.02)discard;
+    if(_Kind==8)gardenShadow(i.c,i.uv);
     if(_Kind==6 && i.c.a>.36 && i.c.a<.45)discard;
     return i.pos.z;
 }
@@ -220,7 +229,7 @@ float castDepth(Vary i):SV_Target
 float3 mist(float3 col,float3 p,float3 eye,float d)
 {
     float wet=1-_Row.z;
-    float3 haze=lerp(float3(.528,.626,.697),float3(.701,.749,.783),wet);
+    float3 haze=lerp(float3(.563,.765,.913),float3(.738,.84,.921),wet);
     float low=exp(-max(0,p.y)*.005);
     float fog=saturate(d*.00087);
     // Trace the sightline through a low stratus bank. Sampling at a fixed
@@ -228,14 +237,14 @@ float3 mist(float3 col,float3 p,float3 eye,float d)
     float3 air=eye+(p-eye)*min(1.,1490./max(d,.01));
     float3 rolled=air+float3(31,38,29)*noise3(air*.009);
     float band=noise3(rolled*float3(.003,.014,.004)+float3(.016*_Sailing.x,0,0));
-    float amount=d*(.000146+.00028*low+wet*.00024)+low*fog*band*.148;
+    float amount=d*(.000257+.00032*low+wet*.000113)+low*fog*band*.109;
     // Ragged cloud banks slide through high cols, leaving the lower valleys clear.
     float veil=smoothstep(.56,.95,band+.37*(noise3(air*.019)-.5))*smoothstep(210,560,p.y)*fog;
     float shelf=air.y-179.-27.*sin(.0039*air.x+.0023*air.z)-57.*(band-.5);
     float2 cloudUV=float2(air.x*.0057+air.z*.0049+.019*_Sailing.x,air.y*.021+.002*air.z);
     float mask=fbm(cloudUV+band*.42);
     float valleyCloud=exp(-abs(shelf)*.024)*smoothstep(.423,.835,mask+.143*band)*smoothstep(660,1790,d);
-    amount+=veil*(.61+wet*.64)+valleyCloud*1.79;
+    amount+=veil*(.29+wet*.57)+valleyCloud*.92;
     haze+=veil*.135+valleyCloud*float3(.241,.213,.159);
     return lerp(col,haze,1.-exp(-amount));
 }
@@ -284,14 +293,20 @@ float3 terrain(float3 p,inout float3 n,float d,float type)
     float2 pebNorm=tex2D(_ScreeN,p.xz*.152+p.y*.092).xy-.5;
     float groundMask=smoothstep(.45,.84,n.y+.50*(strata-.52)+crag.y*.17);
     float moss=groundMask*(1-smoothstep(170.,525.,p.y+164.*fault));
-    float edge=1-smoothstep(1.36,4.56,p.y+.6*strata);
-    float3 vegetation=lerp(grass*float3(.217,.369,.39),grass*float3(1.13,.86,1.14),smoothstep(.19,.85,fault));
-    vegetation+=float3(.012,.029,.018);
-    vegetation=lerp(vegetation,luminance(vegetation).xxx,.278)*(.81+.64*(strata-.23));
+    float edge=1-smoothstep(.19,1.49,p.y+.54*strata);
+    float meadow=smoothstep(.18,.86,fault+.22*(strata-.5));
+    float3 vegetation=lerp(float3(.178,.312,.146),float3(.526,.569,.203),meadow);
+    float g=luminance(grass);
+    float tufts=tex2D(_Moor,p.xz*.273).g;
+    float pathWear=fbm(p.xz*float2(.46,.32)+2.7*fault);
+    float nearGrass=1.-smoothstep(70.,189.,d);
+    vegetation*=.496+1.02*g+.313*strata+nearGrass*(.52*(tufts-.25)+.36*(pathWear-.5));
+    float hay=smoothstep(.63,.82,noise2(p.xz*.024)+.18*strata);
+    vegetation=lerp(vegetation,float3(.579,.54,.216)*(.83+.51*g),hay*.61);
     float3 base=lerp(stone,vegetation,moss);
     if(type>.5){base=stone*.92;moss=0;edge=0;}
     base=lerp(base,lerp(pebbles,luminance(pebbles).xxx,.57),groundMask*edge);
-    float frost=smoothstep(393,708,p.y+155.*large-142.*strata);
+    float frost=smoothstep(315,451,p.y+138.*large-95.*strata);
     float chutes=fbm(float2(p.x*.013+p.z*.008,p.y*.0027)+float2(strata*.36,large*.92));
     float snow=frost*smoothstep(.406,.64,n.y+.48*(value-.42)+.086*n.x+.32*crag.y+.72*(chutes-.5));
     float bed=smoothstep(174.,491.,p.y);
@@ -305,18 +320,14 @@ float3 terrain(float3 p,inout float3 n,float d,float type)
 float patchSun(float3 p)
 {
     float2 q=(p.xz-_Sun.xz*p.y/_Sun.y)*.00326+float2(.0097,.0011)*_Sailing.x;
-    p.x=-p.x;q.x=-q.x;
-    float shade=.69*noise2(q)+.31*noise2(q*3.42);
-    float sunbreak=smoothstep(.44,.712,shade);
-    float gap=abs(p.z-492.+p.x*.32-p.y*.115+56.*noise2(p.xz*.013)+35.*sin(.061*_Sailing.x));
-    float beam=1.-smoothstep(42.,156.,gap);
-    float heights=smoothstep(260.,690.,p.y);
-    float bow=1.-smoothstep(29.,83.,abs(p.z-.39*p.x-71.+24.*shade));
-    return _Row.z*(.076+1.19*max(max(beam,bow*.82),max(sunbreak,.84*heights)));
+    float shade=.67*noise2(q)+.33*noise2(q*3.08);
+    float patch=smoothstep(.17,.549,shade);
+    float mill=1.-smoothstep(21.,92.,distance(p.xz,float2(33.,104.)));
+    float pool=1.-smoothstep(14.,60.,distance(p.xz,float2(-14.,23.)));
+    return lerp(.33,1.03,_Row.z)*(.58+.42*max(patch,max(.91*mill,.74*pool)));
 }
 
-// The masonry is generated from actual stone faces. Derive tangent directions
-// per face, including the underside of the arches and the skiff's moving cloth.
+// Derive per-face tangents, including the rotating paddles and moving cloth.
 float3 riverDetail(float3 p,float3 n,float2 uv,float2 bump)
 {
     float3 ax=cross(ddy(p),n),ay=cross(n,ddx(p));
@@ -326,6 +337,7 @@ float3 riverDetail(float3 p,float3 n,float2 uv,float2 bump)
     return normalize(n+(du*bump.x+dv*bump.y)*scale);
 }
 
+#include "RiverVillage.hlsl"
 float4 surface(Vary i):SV_Target
 {
     float3 p=i.p;
@@ -350,9 +362,9 @@ float4 surface(Vary i):SV_Target
         n=normalize(float3(-sway*1.56-.53*(leaf-.5),i.uv.y-.27+leaf*.5,-.46));
         transmission=.39;
     }
-    else if(_Kind<=1 || (_Kind==2 && i.c.a<.2))
+    else if(_Kind<=1)
     {
-        albedo=terrain(p,n,dist,_Kind)*(_Kind<2 && i.c.r>0?i.c.r:1.);
+        albedo=terrain(p,n,dist,_Kind)*(i.c.r>0?i.c.r:1.);
         if(_Kind==1)
         {
             float lichen=fbm(p.xz*.73+p.y*.33);
@@ -361,42 +373,13 @@ float4 surface(Vary i):SV_Target
             spec=.232*(1.-smoothstep(.07,.89,p.y));
         }
     }
-    else if(_Kind==2 && abs(i.c.a-.26)<.02)
+    else if(_Kind==7)albedo=villageSurface(p,n,i.c,i.uv,v,spec);
+    else if(_Kind==8)albedo=gardenSurface(p,n,i.c,i.uv,transmission);
+    else if(_Kind==9 || _Kind==10)
     {
-        float run=i.uv.y+_Sailing.x*6.8;
-        float edge=abs(i.uv.x);
-        float spray=fbm(float2(i.uv.x*3.7,run*.46));
-        float threads=noise2(float2(i.uv.x*20+spray,run*.31));
-        float sparkle=noise2(float2(i.uv.x*12,run*1.24));
-        float broken=1.-smoothstep(.56,.92,edge+.65*(threads-.43));
-        clip(broken-.068);
-        float foam=saturate((spray*.81+threads*.52+sparkle*.33-.25)*broken);
-        float3 chute=lerp(float3(.202,.242,.231),float3(.937,.954,.936),foam);
-        return float4(mist(chute*(.731+.28*patchSun(p)),p,eye,dist),dist);
-    }
-    else if(_Kind==2)
-    {
-        float2 wall=i.uv*float2(1./2.7,1./1.32);
-        wall.x+=floor(wall.y)*.5;
-        float2 cell=abs(frac(wall)-.5);
-        float edge=1.-smoothstep(.442,.5,max(cell.x,cell.y));
-        float g=noise2(floor(wall));
-        float stain=noise3(p*float3(.57,.067,.61));
-        float stone=luminance(tex2D(_Schist,i.uv*.083).rgb);
-        float2 facing=i.uv*(p.z<100?.339:.093);
-        float3 blocks=tex2D(_Masonry,facing).rgb;
-        float2 pits=tex2D(_MasonryN,facing).xy-.5;
-        n=riverDetail(p,n,facing,pits*1.73);
-        float wash=noise3(p*float3(.162,.026,.161))+.48*stain;
-        float weathering=smoothstep(.38,.72,stain+.13*g);
-        albedo*=(.24+.177*g+.19*stain+.15*edge+.53*stone);
-        albedo*=lerp(float3(.859,.895,.942),float3(1.14,1.11,1.02),weathering);
-        albedo*=saturate((blocks.g-.2)*1.67+.23)*1.38+.071;
-        albedo*=lerp(float3(.44,.487,.365),float3(1.08,1.023,.925),smoothstep(.32,.86,wash));
-        if(i.c.a>.3 && i.c.a<.5)albedo*=.32;
-        float waterline=smoothstep(-.13,.61,p.y+.13*stain);
-        albedo*=.37+.63*waterline;
-        spec=.139*(1.-waterline);
+        transmission=_Kind==9?.31:.08;
+        spec=.04;
+        if(_Kind==10)albedo*=.918+.14*noise3(p*49.);
     }
     else if(_Kind==4)
     {
@@ -407,7 +390,7 @@ float4 surface(Vary i):SV_Target
             float gain=luminance(oak);
             float woodgrain=noise2(uv*float2(11.,157.)+gain*5.);
             float wet=1.-smoothstep(.013,.264,p.y+.042*(woodgrain-.5));
-            albedo*=.21+1.53*oak+.23*woodgrain;
+            albedo*=.308+1.63*oak+.245*woodgrain;
             albedo*=1.-.34*wet;
             n=riverDetail(p,n,uv,float2(gain-.36,woodgrain-.5)*.23);
             spec=.089+.185*wet;
@@ -421,6 +404,12 @@ float4 surface(Vary i):SV_Target
             float thread=noise2(i.uv*float2(107.,140.))-.5;
             albedo*=.273+.4*dirt+1.09*fiber+.31*thread;
             n=riverDetail(p,n,weave,waviness*.69);
+        }
+        else if(i.c.a>.665)
+        {
+            albedo*=.861+.29*noise2(uv*float2(98,246));
+            transmission=.19;
+            spec=.016;
         }
         else if(i.c.a>.5)
         {
@@ -457,12 +446,16 @@ float4 surface(Vary i):SV_Target
     float vis=sunlit(p,n)*patchSun(p);
     float sun=dot(n,_Sun);
     float lambert=saturate(sun+transmission*abs(sun)*1.8+.035);
-    float3 ambient=lerp(float3(.615,.676,.752),float3(.409,.481,.555),_Row.z)*(.835+.278*n.y);
-    if(_Kind==4)ambient+=.207;
-    float bankLight=1.-smoothstep(26.,73.,distance(p.xz,float2(-25,32)));
-    ambient+=bankLight*float3(.158,.127,.081);
-    float3 key=float3(1.15,.879,.539)*pow(lambert,.75)*vis;
-    if(_Kind==3)key*=float3(.88,.93,.751);
+    float3 ambient=lerp(float3(.728,.79,.865),float3(.499,.62,.731),_Row.z)*(.848+.289*n.y);
+    if(_Kind==4)ambient+=.113;
+    if(_Kind==7)
+    {
+        float2 shaft=p.xz-_Mill.xz;
+        float r=length(float2(p.y-_Mill.y,dot(shaft,float2(-_Axle.z,_Axle.x))));
+        ambient*=1.-.37*(1.-smoothstep(3.,5.,r))*(1.-smoothstep(2.,5.4,abs(dot(shaft,_Axle.xz))));
+    }
+    float3 key=float3(.978,.826,.627)*pow(lambert,.79)*vis;
+    if(_Kind==3)key*=float3(.92,.87,.848);
     float3 result=albedo*(ambient+key);
     result+=spec*pow(saturate(dot(n,normalize(v+_Sun))),22.)*vis*float3(1,.86,.6);
     if(_Kind==4)

@@ -5,6 +5,74 @@ float _CutActive;
 float4 _Spoon[2], _Pressure[2], _CutBounds[2];
 float4 _CutStart[20], _CutEnd[20];
 float4 _Spray[48], _Kick[48];
+float4 _Brood[4];
+sampler2D _ChannelEdges;
+
+// Draw the surface response in the same frame of reference as each swimmer.
+float streamLife(float2 q,float t,float white,inout float2 slope,inout float foam)
+{
+    float ao=1;
+    [branch]if(distance(q,_Brood[0].xy)<10.)
+    {
+        [unroll]for(int j=0;j<4;j++)
+        {
+            float4 bird=_Brood[j];
+            float2 across=float2(bird.w,-bird.z);
+            float size=j==0?1.:.48;
+            float2 r=(q-bird.xy)/size;
+            float aft=-dot(r,bird.zw);
+            float crosswise=dot(r,across);
+            float hull=length(float2(crosswise*1.6,aft));
+            float v=abs(crosswise)-.28*aft-.31;
+            float trail=smoothstep(-.39,.36,aft)*(1.-smoothstep(.15,4.78,aft))*exp(-4.*abs(v));
+            slope+=.116*size*across*sign(crosswise)*trail*cos(v*21.-t*2.2);
+            slope+=.059*r/(length(r)+.01)*exp(-abs(hull-.61)*5.)*sin(21.*hull-t*3.9);
+            foam+=.27*trail*white;
+            ao*=1.-.47*exp(-2.68*hull*hull);
+        }
+    }
+    float2 delta=q-_Mill.xz;
+    [branch]if(dot(delta,delta)<88.)
+    {
+        float2 drive=float2(-_Axle.z,_Axle.x);
+        float downstream=dot(delta,drive);
+        float across=dot(delta,_Axle.xz);
+        float boil=length(float2(across,max(0.,abs(downstream-.29)-1.86)));
+        float splash=1.-smoothstep(.64,1.81,boil+white*.39);
+        float tail=1.-smoothstep(.27,1.,length(float2(across*.389,downstream*.14)));
+        float churn=noise2(float2(3.17*across,downstream*1.57-t*2.39));
+        foam+=smoothstep(.195,.649,.52*churn+.48*white)*(.77*splash+.54*tail);
+        slope+=drive*(.19*splash*sin(11.*downstream-6.9*t)+.06*tail*churn);
+        slope+=_Axle.xz*sign(across)*.055*exp(-1.83*boil)*sin(boil*11.-t*6.);
+    }
+    return ao;
+}
+
+// Refract into a bed fixed in world space. A gravel shelf gives way to
+// clear green water in the channel. Avoid projected textures at grazing angles.
+float3 throughWater(float2 q,float3 rd,float3 normal,float t,float lit,float d)
+{
+    float2 banks=tex2Dlod(_ChannelEdges,float4((q.y+256.5)/2048.,.5,0,0)).rg;
+    float width=max(0.,min(q.x-banks.x,banks.y-q.x));
+    float shoal=noise2(q*.061+noise2(q*.128)*.56);
+    float depth=.21+smoothstep(0.,46.,width+2.4*shoal)*1.68+1.1*shoal;
+    float3 ray=refract(rd,normal,.75);
+    float2 bed=q+depth*ray.xz/max(.53,-ray.y);
+    float3 stream=lerp(float3(.042,.337,.294),float3(.019,.183,.203),smoothstep(.3,2.87,depth));
+    float see=(1.-smoothstep(14.,45.,d))*exp(-.81*depth)*smoothstep(.035,.24,-rd.y);
+    [branch] if(see>.001)
+    {
+        float3 shingle=tex2Dlod(_Scree,float4(bed*.39,0,clamp(log2(d*_Texel.y*437.),0.,4.))).rgb;
+        float2 lens=bed*1.31+.57*noise2(bed*2.07+t*.17);
+        float sun1=noise2(lens*2.09+float2(.13,-.27)*t);
+        float sun2=noise2(lens.yx*1.59+float2(.29,.1)*t);
+        float lace=exp(-18.*abs(sun1-sun2-.115))*smoothstep(.06,.4,sun1);
+        float3 gravel=.11+shingle*float3(1.43,1.55,1.13);
+        gravel+=float3(.49,.49,.22)*lace*lit;
+        stream+=see*gravel*float3(.85,.925,.71);
+    }
+    return stream*(.56+.64*lit+.081*noise2(q*.65));
+}
 
 // Closest point along the actual immersed portion of a spoon in world XZ.
 float alongCut(float2 q,float2 a,float2 b)
@@ -128,6 +196,7 @@ float3 riverLight(float2 uv,float3 rd,float dist,float farDepth,float3 waves)
                       all(q>=_CutBounds[1].xy) && all(q<=_CutBounds[1].zw));
     [branch]if(_CutActive>.5 && any(sides))
         disturbedWater(q,t,white,sides,n,foam);
+    float birdShade=streamLife(q,t,white,n,foam);
     float3 normal=normalize(float3(n.x,1,n.y));
     float3 reflectedRay=reflect(rd,normal);
     float2 warp=float2(dot(normal.xz,normalize(_Across.xz)),dot(normal.xz,normalize(_Ahead.xz)));
@@ -145,20 +214,19 @@ float3 riverLight(float2 uv,float3 rd,float dist,float farDepth,float3 waves)
     }
     float f=pow(1.-saturate(dot(-rd,normal)),4.4);
     float lit=sunlit(p,float3(0,1,0))*patchSun(p);
-    float mud=noise2(flow*.053);
-    float3 river=lerp(float3(.07,.149,.157),float3(.217,.257,.198),mud);
-    river*=.84+.31*lit+.121*noise2(flow*.7);
-    float3 col=lerp(river,reflected*float3(.959,.983,.986),.154+.798*f);
+    float3 river=throughWater(q,rd,normal,t,lit,dist);
+    float3 col=lerp(river,reflected*float3(.967,.994,.999),.078+.849*f);
     // Small steep wave facets see the bright sky between the peaks.
     float window=exp(-13.*abs(reflectedRay.x-.205)-9.*abs(reflectedRay.y-.325));
     float sparkle=smoothstep(.23,.74,window)*smoothstep(.1,.45,white);
-    col+=float3(.91,.788,.593)*(.055*window+.38*sparkle)*_Row.z;
+    float fleck=smoothstep(.09,.17,normal.z+.58*normal.x)*smoothstep(.51,.765,white);
+    col+=float3(1.,.926,.684)*(.073*window+.57*sparkle+1.65*fleck)*lit;
     col+=float3(.53,.583,.613)*smoothstep(.47,.94,reflectedRay.y)*.23;
     col+=pow(saturate(dot(reflectedRay,_Sun)),672.)*2.*lit*float3(1.,.9,.74);
     float banks=1-smoothstep(.05,1.75,farDepth-dist);
     float tide=smoothstep(.665,.83,white)*smoothstep(.69,.82,noise2(flow*float2(3.4,.51)));
     col=lerp(col,float3(.776,.795,.814),saturate(foam+.36*banks*white+.48*tide));
-    col*=1.-.54*exp(-2.34*max(0.,path-.82));
+    col*=birdShade*(1.-.54*exp(-2.34*max(0.,path-.82)));
     return mist(col,p,_RiverEye,dist*.51);
 }
 
@@ -196,10 +264,10 @@ float4 riverPrint(Film i):SV_Target
     }
     float2 edge=(uv-.5)*float2(1,.86);
     col*=1.-.17*dot(edge,edge);
-    col=max(0,(col-.185)*1.107+.165);
+    col=max(0,(col-.185)*1.065+.18);
     col=lerp(col,.768+.232*(1-exp(-max(col-.768,0)*4.31)),step(.768,col));
     float tone=luminance(col);
-    col=lerp(tone.xxx,col,.926);
+    col=lerp(tone.xxx,col,1.029);
     col+=float3(.006,.008,.011)*saturate(1-2*tone);
     col+=(samples(i.pos.xy).g-.5)*.012;
     return float4(saturate(col),1);
@@ -272,6 +340,35 @@ Spindrift splashVertex(uint vertex:SV_VertexID)
     o.pos=mul(_Film,float4(p,1));
     float fade=saturate((.72-age)*8.)*power*saturate(p.y*23.);
     o.tint=float4(r.x,r.y,0.,fade*(.57+.33*r.x));
+    return o;
+}
+// A wet board crosses the waterline every 10 degrees. Reconstruct the
+// release point at the instant each drop detached, then let it fall freely.
+Spindrift paddleDrip(uint vertex:SV_VertexID)
+{
+    Spindrift o=(Spindrift)0;
+    uint bead=vertex/6u;
+    float4 r=samples(float2(bead%256u,bead/256u+117u)+.5);
+    float omega=22.*.017453293;
+    float theta=.563+.63*r.x*r.x;
+    float cycle=360./(22.*36.);
+    float age=frac((_Sailing.x-theta/omega)/(cycle*3.)+float(bead%3u)/3.)*cycle*3.;
+    float2 forward=float2(-_Axle.z,_Axle.x);
+    float2 u=float2(sin(theta),cos(theta));
+    float2 velocity=omega*4.22*u.yx;
+    float2 crossSection=float2(0,_Mill.y)+4.22*float2(u.x,-u.y);
+    crossSection+=age*(velocity*(.67+.31*r.y)+float2(.41*(r.z-.5),-.39*r.w));
+    crossSection.y-=4.905*age*age;
+    float2 xz=_Mill.xz+_Axle.xz*((r.y-.5)*(2.07+.26*age))+forward*crossSection.x;
+    float3 p=float3(xz.x,crossSection.y,xz.y);
+    uint v=vertex%6u;
+    float2 corner=float2((v==1u || v==2u || v==4u)?1:-1,(v==0u || v==1u || v==3u)?-1:1);
+    float3 stretch=float3(velocity.x*forward.x,velocity.y-9.81*age,velocity.x*forward.y);
+    p+=corner.x*normalize(_Across)*(.007+.017*r.z)+corner.y*.017*stretch;
+    o.pos=mul(_Film,float4(p,1));
+    o.world=p;
+    o.disc=corner;
+    o.tint=float4(r.xy,0.,.26+.53*r.w);
     return o;
 }
 float4 splashColour(Spindrift i):SV_Target
