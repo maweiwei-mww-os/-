@@ -31,9 +31,17 @@ namespace ShaderLabCourse.Showcase
             GraphicsSettings.defaultRenderPipeline=game.coursePipeline;
             QualitySettings.renderPipeline=game.coursePipeline;
             var args=Environment.GetCommandLineArgs();
-            var dest=Path.GetFullPath("../../output/TradeWind/OldMarch");
+            var dest=Path.GetFullPath("../../output/TradeWind/RidgeLight");
             Directory.CreateDirectory(dest);
             game.SetRiver(true);
+            if(!game.riverCrags || game.riverCrags.vertexCount<100 || game.riverBridge.vertexCount<100)
+                throw new Exception("Missing riverbank meshes");
+            foreach(string cueName in new[]{"Catch","Lift"})
+                for(int k=1;k<=6;k++)
+                {
+                    var sample=Resources.Load<AudioClip>("TradeWindOars/"+cueName+k);
+                    if(!sample || sample.length<.12f)throw new Exception("River foley missing "+cueName+k);
+                }
             foreach(var shader in new[]{Resources.Load<Shader>("TradeWind/HighRiver"),game.GetComponent<MeshRenderer>().sharedMaterial.shader})
             {
                 foreach(var msg in ShaderUtil.GetShaderMessages(shader))
@@ -70,18 +78,30 @@ namespace ShaderLabCourse.Showcase
                 Debug.Log("RiverCheck "+name+" "+boat);
             }
             Frame("Departure");
-            SetRiverLens(1);orbitYaw=31;clearing=0;Frame("Rain");SetRiverLens(0);clearing=1;
+            SetRiverLens(1);orbitYaw=-25;clearing=0;Frame("Rain");SetRiverLens(0);clearing=1;
+            for(int j=0;j<12;j++)SailRiver(1/24f,1,0,false);
+            Frame("FirstPull");
+            if(pass.GetFloat("_CutActive")<.5f)throw new Exception("Stroke has no wake");
+            for(int j=0;j<170;j++)SailRiver(1/24f,0,0,false);
+            Frame("Still");
+            if(pass.GetFloat("_CutActive")>.5f)throw new Exception("Idle blade still kicking");
+            RiverStart();
             for(int j=0;j<500;j++)SailRiver(.033f,1,0,false);
             Frame("Bend");
-            SetRiverLens(1);orbitYaw=-32;clearing=0;
+            SetRiverLens(1);orbitYaw=32;clearing=0;
             for(int j=0;j<70 && RiverSkiffClear();j++)SailRiver(.033f,1,0,false);
             Frame("Near");
+            for(int j=0;j<4;j++)SailRiver(.025f,1,0,false);
+            Frame("Drive");
+            for(int j=0;j<17;j++)SailRiver(.025f,1,0,false);
+            Frame("Recovery");
+            orbitYaw=159;Frame("Traveller");
             SetRiverLens(2);clearing=1;Frame("Abbey");
             for(int j=0;j<730;j++)SailRiver(.033f,1,0,false);
-            SetRiverLens(2);orbitYaw=-32;Frame("Crossing");
+            SetRiverLens(2);orbitYaw=32;Frame("Crossing");
             SetRiverLens(0);Frame("Reach");
             for(int j=0;j<1000;j++)SailRiver(.033f,1,0,true);
-            SetRiverLens(2);orbitYaw=-76;Frame("Stair");
+            SetRiverLens(2);orbitYaw=76;Frame("Stair");
             SetRiverLens(0);
             for(int j=0;j<2800;j++)SailRiver(.033f,1,0,true);
             Frame("Source");
@@ -133,23 +153,39 @@ namespace ShaderLabCourse.Showcase
             SetRiver(true);
             yield return null;
             Debug.Log("River resumed "+onRiver+", score "+riverScore.isPlaying);
+            // Verify the actual player loads the recorded river bed and starts
+            // the two one-shots. The deterministic camera take then runs paused.
+            RiverStart();
+            riverQuiet=false;
+            session.RiverSound(.04f,true,0,orbitYaw,zoom);
+            for(int j=0;j<5;j++)SailRiver(1/24f,1,0,false);
+            int playingOars=0;
+            bool flow=false;
+            foreach(var voice in GetComponentsInChildren<AudioSource>(true))
+            {
+                if(!voice.isPlaying)continue;
+                if(voice.clip && voice.clip.name=="Current")flow=true;
+                if(!voice.clip && !voice.loop)playingOars++;
+            }
+            Debug.Log("River foley current "+flow+", active blade voices "+playingOars);
             riverHidden=true;riverPaused=true;
             var target=new RenderTexture(w,h,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Linear);
             var image=new Texture2D(w,h,TextureFormat.RGB24,false,true);
-            string dir=Path.GetFullPath(Path.Combine(Application.dataPath,"../../../../tmp/CloudStudio/MarchFrames"));
+            string dir=Path.GetFullPath(Path.Combine(Application.dataPath,"../../../../tmp/CloudStudio/RidgeFrames"));
             Directory.CreateDirectory(dir);
             skyResolution=w;
             // Deterministic steering at 24 Hz. Render and read back the live player passes.
-            riverTime=0;
+            RiverStart();
+            riverHidden=true;riverPaused=true;
             for(int k=0;k<576;k++)
             {
                 float u=k/575f;
                 SailRiver(1/24f,1,0,false);
                 float dolly=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.045f,.935f,u));
-                clearing=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.07f,.63f,u));
-                orbitYaw=28-35*dolly;
-                pitch=4.15f+1.52f*dolly;
-                zoom=8.15f+6.6f*dolly;
+                clearing=1-.45f*Mathf.Pow(Mathf.Sin(u*3.141593f),4);
+                orbitYaw=11.2f+21*dolly;
+                pitch=4.8f-.62f*dolly;
+                zoom=10.07f-2.54f*dolly;
                 yield return null;
                 WriteImage(target,image,Path.Combine(dir,k.ToString("D4")+".jpg"));
                 if(k%96==0)Debug.Log("River proof frame "+k+" at "+boat);

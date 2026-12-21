@@ -1,6 +1,6 @@
 # 追风号 · 雪岭长河
 
-在 Unity 打开本目录的 `TidalEye.unity`，按 Play 后点一下 Game 画面。Windows 试玩版在 `output/TradeWind/OldMarch/TradeWind.exe`。开场木舟停在河谷，沿左岸可以看到残缺的山城，右岸有洪水留下的砾石滩。全程由玩家划船，河段长约 1.6 公里，抵达尽头可掉头返航。河岸与阶梯是环境景观，此处不能下船。
+在 Unity 打开本目录的 `TidalEye.unity`，按 Play 后点一下 Game 画面。本轮画风测试的 Windows 试玩版在 `output/TradeWind/RidgeLight/TradeWind.exe`。开场木舟停在河谷，左岸是断桥和低垂的树枝，右岸为山城、拱廊和溪流。全程由玩家划船，河段长约 1.6 公里，抵达尽头可掉头返航。河岸与阶梯是环境景观，此处不能下船。
 
 | 河谷操作 | 效果 |
 |---|---|
@@ -16,6 +16,12 @@
 河谷沿用场景里的 URP 相机、体积云噪声、环境音和输出画布。地形、河岸、山城和木舟分别见 `TradeWind/RiverValley.cs`、`RiverBank.cs`、`RiverHold.cs`、`RiverShip.cs`。在 `HighRiver.cs` 的 `DrawRiver` 中可以跟踪山谷静态阴影、船体动态阴影、云层、倒影与主画面的绘制顺序。`HighRiver.hlsl` 计算岩层、湿痕、积雪和光照。`RiverRowing.hlsl` 以桨架为支点解算双桨和双臂。更改桨长、桨架位置或动作角度时，同步调整 `RiverShip.Blade`，让 `RiverWater.hlsl` 的涡流与 `SeaSound.Oar` 的水声继续对准桨叶。
 
 配乐《洪痕》由 `Tools/TradeWindScore/River.cjs` 合成，循环约 95 秒。材质和环境贴图在 `TradeWind/Resources/TradeWind`，以 [Poly Haven 的 CC0 资源](https://polyhaven.com/license)为基础。工程使用 [Cliff Side](https://polyhaven.com/a/cliff_side) 的色彩与法线做岩壁，[Aerial Grass Rock](https://polyhaven.com/a/aerial_grass_rock) 做草坡，[Rock Ground 02](https://polyhaven.com/a/rock_ground_02) 做冲积滩，[Rough Wood](https://polyhaven.com/a/rough_wood) 做木材，[Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) 做高空底色。贴图和乐曲由 Git LFS 管理，首次检出请确保已拉取大文件。
+
+地形数据保留原坐标，`HighRiver.RiverSite` 所在的分部类用一次 X 轴反射将山城布置在出发方向右侧。`Channel` 用同一方向计算航道中心。`RiverContact.Step` 通过船身矩阵分别求取左右桨的浸水区间，记录水面划痕和飞溅时刻，并在入水和出水时触发声音。水位取平均水面，细碎风浪和翻起的水幕在 GPU 端表现。
+
+断桥和古城使用 [Castle Wall Slates](https://polyhaven.com/a/castle_wall_slates)，披肩使用 [Poly Wool Herringbone](https://polyhaven.com/a/poly_wool_herringbone)。岸边的岩块来自 Rico Cilliers 的 [Boulder 01](https://polyhaven.com/a/boulder_01)。三者均依照 [Poly Haven CC0](https://polyhaven.com/license) 使用。可根据 `Tools/TradeWindTests/RiverOutcrops.cjs` 的文件头重新生成三级岩石网格。
+
+河谷采用 Joseph SARDIN 在 BigSoundBank 发布的 CC0 拟音录音 [Rowing Quickly](https://bigsoundbank.com/rowing-quickly-s1513.html)、[Rowing Slowly](https://bigsoundbank.com/rowing-slowly-s1514.html) 与 [Small Stream 4](https://bigsoundbank.com/small-stream-4-s1354.html)。入水和提桨分别使用六个片段，左右桨独立触发，岸边水流随船速变化。
 
 ## 回到原航程
 

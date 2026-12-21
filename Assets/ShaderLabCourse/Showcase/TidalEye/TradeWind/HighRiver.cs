@@ -12,16 +12,18 @@ namespace ShaderLabCourse.Showcase
         public bool startOnRiver=true;
         bool onRiver, riverPaused, riverQuiet, riverHidden;
         RiverValley valley;
-        Mesh riverShip,riverHold;
+        Mesh riverShip,riverHold,riverBridge,riverCrags;
+        static readonly Matrix4x4 RiverSpan=Matrix4x4.TRS(new V(14.35f,0,36),Quaternion.Euler(0,19,-4),V.one);
+        // Site coordinates in the mesh generators progress from the watch to
+        // the gravel bank. In sailing coordinates the watch is on starboard.
+        static readonly Matrix4x4 RiverSite=Matrix4x4.Scale(new V(-1,1,1));
+        static float Channel(float z)=>-RiverValley.Axis(z);
         Material riverLight;
         RenderTexture riverShadow,riverSky,riverFrame,riverClose;
         AudioSource riverScore;
         float riverTime,riverSpeed,rudder,heading,orbitYaw,pitch,zoom,riverHint;
         float rowPhase,pull,clearing;
-        readonly Vector4[] strokes=new Vector4[12];
-        int strokeSlot;
-        float drip;
-        bool immersed;
+        readonly RiverContact riverContact=new RiverContact();
         int riverWeather;
         V boat,riverPointer;
         int riverLens;
@@ -38,7 +40,8 @@ namespace ShaderLabCourse.Showcase
                     return;
                 }
                 riverLight=new Material(shader){hideFlags=HideFlags.HideAndDontSave};
-                foreach(string map in new[]{"Schist","SchistN","Moor","MoorN","Scree","ScreeN","Oak","Weather"})
+                foreach(string map in new[]{"Schist","SchistN","Moor","MoorN","Scree","ScreeN","Oak","Weather",
+                    "Masonry","MasonryN","Wool","WoolN"})
                 {
                     var texture=Resources.Load<Texture2D>("TradeWind/River"+map);
                     if(!texture)Debug.LogError("Missing river map "+map);
@@ -47,6 +50,8 @@ namespace ShaderLabCourse.Showcase
                 valley=new RiverValley();
                 riverShip=RiverShip.Build();
                 riverHold=RiverHold.Build(valley.keep,RiverValley.Height);
+                riverBridge=RiverHold.BankArch();
+                riverCrags=RiverOutcrops.Build();
                 RiverStart();
             }
             onRiver=enter;
@@ -76,17 +81,24 @@ namespace ShaderLabCourse.Showcase
         {
             boat=V.zero;
             riverTime=riverSpeed=rudder=heading=0;
-            rowPhase=.98f;pull=.12f;drip=0;clearing=1;riverWeather=0;immersed=false;
-            System.Array.Clear(strokes,0,strokes.Length);
+            rowPhase=.98f;pull=.12f;clearing=1;riverWeather=0;
+            riverContact.Reset();
             riverPaused=false;riverHint=6;
             SetRiverLens(0);
         }
         void SetRiverLens(int lens)
         {
             riverLens=lens;
-            orbitYaw=lens==0?-5.7f:lens==1?-32:-16;
-            zoom=lens==0?12.1f:lens==1?7.85f:16.4f;
-            pitch=lens==0?5.1f:lens==1?4.6f:6;
+            orbitYaw=lens==0?11.2f:lens==1?32:16;
+            zoom=lens==0?10.07f:lens==1?7.35f:16.4f;
+            pitch=lens==0?4.8f:lens==1?4f:6;
+        }
+        // The exact matrix used by the vertex shader, including roll and heave.
+        Matrix4x4 RiverPose()
+        {
+            float t=riverTime,heel=Sin(t*1.35f);
+            return Matrix4x4.TRS(boat+V.up*(.021f*heel+.014f*Sin(t*2.04f)-.012f*Sin(rowPhase)*pull),
+                Quaternion.Euler(.41f*Sin(t*1.72f)+.61f*pull*Cos(rowPhase),heading,1.1f*heel-4*rudder*Clamp01(riverSpeed/6)),V.one);
         }
         void SailRiver(float dt,float thrust,float steering,bool fast)
         {
@@ -101,29 +113,15 @@ namespace ShaderLabCourse.Showcase
             var rotation=Quaternion.Euler(0,heading,0);
             boat+=rotation*V.forward*(riverSpeed*dt*(1-.038f*Cos(2*rowPhase)*pull));
             float z=Clamp(boat.z,RiverValley.Start,RiverValley.End);
-            float x=RiverValley.Axis(z),limit=RiverValley.Width(z)-24;
+            float x=Channel(z),limit=RiverValley.Width(z)-RiverValley.Clearance(z);
             float bank=Clamp(boat.x,x-limit,x+limit);
             // Glance along the bank instead of braking away all forward motion.
             if(bank!=boat.x)
                 riverSpeed*=Exp(-dt*(.24f+1.43f*Abs(Sin(heading*Deg2Rad))));
             if(z!=boat.z)riverSpeed=MoveTowards(riverSpeed,0,dt*14);
             boat=new V(bank,0,z);
-            // Leave vortices at their original blade positions when the hull turns.
-            V blade=RiverShip.Blade(rowPhase,pull);
-            if(!immersed && blade.y<0 && !riverQuiet && !riverPaused)session.OarSound(pull);
-            immersed=blade.y<0;
-            drip-=dt;
-            if(blade.y<0 && drip<=0)
-            {
-                for(int i=0;i<2;i++)
-                {
-                    V q=boat+rotation*blade;
-                    strokes[strokeSlot]=new Vector4(q.x,q.z,riverTime,Clamp01(-blade.y*7));
-                    strokeSlot=(strokeSlot+1)%strokes.Length;
-                    blade.x=-blade.x;
-                }
-                drip=.123f;
-            }
+            riverContact.Step(riverTime,dt,RiverPose(),RiverShip.Blade(rowPhase,pull),pull,
+                thrust<0,riverQuiet || riverPaused ? null : session);
             float breaks=riverWeather==0?.58f+.42f*Cos(.0051f*z+.022f*riverTime):riverWeather==1?0:1;
             clearing=MoveTowards(clearing,breaks,dt*.39f);
         }
@@ -164,7 +162,7 @@ namespace ShaderLabCourse.Showcase
                 riverHint-=dt;
             }
             riverScore.volume=MoveTowards(riverScore.volume,riverQuiet?0:music*(riverPaused?.28f:1.5f),dt*.72f);
-            session.RiverSound(dt,!riverPaused && !riverQuiet,riverSpeed);
+            session.RiverSound(dt,!riverPaused && !riverQuiet,riverSpeed,orbitYaw,zoom);
             DrawRiver(view.aspect);
             return true;
         }
@@ -196,18 +194,17 @@ namespace ShaderLabCourse.Showcase
             Target(ref riverShadow,4096,4096,RenderTextureFormat.RFloat,"river / mountains");
             Target(ref riverClose,768,768,RenderTextureFormat.RFloat,"river / rigging");
             float t=riverTime,heel=Sin(t*1.35f);
-            var vessel=Matrix4x4.TRS(boat+V.up*(.021f*heel+.014f*Sin(t*2.04f)-.012f*Sin(rowPhase)*pull),
-                Quaternion.Euler(.41f*Sin(t*1.72f)+.61f*pull*Cos(rowPhase),heading,1.1f*heel-4*rudder*Clamp01(riverSpeed/6)),V.one);
+            var vessel=RiverPose();
             var azimuth=Quaternion.Euler(0,heading+orbitYaw,0);
-            float arm=Min(zoom,Max(10,RiverValley.Width(boat.z)-Abs(boat.x-RiverValley.Axis(boat.z))-9));
+            float arm=Min(zoom,Max(9,RiverValley.Width(boat.z)-Abs(boat.x-Channel(boat.z))-9));
             V eye=boat+azimuth*new V(0,.55f+arm*Tan(pitch*Deg2Rad)+.027f*heel,-arm);
-            float lens=Clamp((riverLens==2?31:riverLens==1?37:38)*Max(1,1.57f/aspect),29,78);
-            float down=pitch-(riverLens==1?5.6f:riverLens==2?9.9f:7.95f);
+            float lens=Clamp((riverLens==2?31:38)*Max(1,1.57f/aspect),29,78);
+            float down=pitch-(riverLens==1?5.6f:riverLens==2?9.9f:7.9f);
             down=Max(down,Atan2(eye.y,arm-3.16f)*Rad2Deg-.431f*lens);
-            float offset=riverLens==1?6:riverLens==0?-4:-5;
+            float offset=riverLens==1?-6:riverLens==0?-6.05f:4;
             var aim=azimuth*Quaternion.Euler(down,offset,.14f*Sin(t*.64f));
             var vp=MakeVP(Matrix4x4.Perspective(lens,aspect,.19f,8200),eye,aim);
-            V sun=new V(.75f,.531f,-.382f).normalized;
+            V sun=new V(-.83f,.46f,-.23f).normalized;
             Matrix4x4 Shadow(V center,float radius,float length)=>MakeVP(Matrix4x4.Ortho(-radius,radius,-radius,radius,.1f,length*2),
                 center+sun*length,Quaternion.LookRotation(-sun));
             var light=Shadow(new V(0,160,690),1410,4600);
@@ -222,8 +219,7 @@ namespace ShaderLabCourse.Showcase
             pass.SetVector("_Sailing",new Vector4(t,riverSpeed,Sin(heading*Deg2Rad),Cos(heading*Deg2Rad)));
             pass.SetFloat("_Turn",rudder);
             pass.SetVector("_Row",new Vector4(rowPhase,pull,clearing,0));
-            pass.SetVectorArray("_Strokes",strokes);
-            pass.SetVector("_Blade",RiverShip.Blade(rowPhase,pull));
+            riverContact.Bind(pass,t);
             pass.SetVector("_Hull",boat);
             pass.SetVector("_Texel",new Vector4(1f/w,1f/h,w,h));
             pass.SetTexture("_Lattice",noise);pass.SetTexture("_Pines",valley.leaves);
@@ -240,9 +236,11 @@ namespace ShaderLabCourse.Showcase
             }
             void Land(int index)
             {
-                Stamp(valley.ground,id,0,index);Stamp(valley.stones,id,1,index);
-                Stamp(riverHold,valley.keep,2,index);Stamp(valley.trees,id,3,index);
-                Stamp(valley.bank,id,6,index);
+                Stamp(valley.ground,RiverSite,0,index);Stamp(valley.stones,RiverSite,1,index);
+                Stamp(riverCrags,RiverSite,1,index);
+                Stamp(riverBridge,RiverSite*RiverSpan,2,index);
+                Stamp(riverHold,RiverSite*valley.keep,2,index);Stamp(valley.trees,RiverSite,3,index);
+                Stamp(valley.bank,RiverSite,6,index);
             }
             if(!bakedSun)
             {
@@ -267,6 +265,7 @@ namespace ShaderLabCourse.Showcase
             pass.SetTexture("_Bank",page);pass.SetTexture("_Reflection",reflection);
             cmd.SetRenderTarget(riverFrame);
             Stamp(quad,id,0,4);
+            riverContact.Draw(cmd,riverLight,pass,t);
             var prev=RenderTexture.active;
             Graphics.ExecuteCommandBuffer(cmd);
             RenderTexture.active=prev;
@@ -285,7 +284,7 @@ namespace ShaderLabCourse.Showcase
                 Free(valley.ground);Free(valley.stones);Free(valley.birds);Free(valley.trees);Free(valley.leaves);Free(valley.bank);
                 valley=null;
             }
-            Free(riverHold);Free(riverShip);Free(riverScore);Free(riverLight);
+            Free(riverHold);Free(riverBridge);Free(riverCrags);Free(riverShip);Free(riverScore);Free(riverLight);
             Free(riverSky);Free(riverFrame);Free(riverShadow);Free(riverClose);
             riverSky=riverFrame=riverShadow=riverClose=null;
         }

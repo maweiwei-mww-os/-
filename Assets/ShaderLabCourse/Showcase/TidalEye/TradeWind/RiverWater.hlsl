@@ -1,8 +1,81 @@
 #ifndef TRADE_RIVER_WATER
 #define TRADE_RIVER_WATER
 float _Turn;
-float4 _Strokes[12];
-float3 _Blade;
+float _CutActive;
+float4 _Spoon[2], _Pressure[2], _CutBounds[2];
+float4 _CutStart[20], _CutEnd[20];
+float4 _Spray[48], _Kick[48];
+
+// Closest point along the actual immersed portion of a spoon in world XZ.
+float alongCut(float2 q,float2 a,float2 b)
+{
+    float2 ab=b-a;
+    return saturate(dot(q-a,ab)/max(dot(ab,ab),.00001));
+}
+float2 fromSpoon(float2 q,float4 spoon)
+{
+    return q-lerp(spoon.xy,spoon.zw,alongCut(q,spoon.xy,spoon.zw));
+}
+float raisedLip(float2 q)
+{
+    float h=0;
+    [unroll] for(int j=0;j<2;j++)
+    {
+        float2 away=fromSpoon(q,_Spoon[j]);
+        float pressure=dot(away,_Pressure[j].xy);
+        // A roll of water on the loaded face, a depression in its lee.
+        h+=pressure*exp(-dot(away,away)*20.)*_Pressure[j].z*.395;
+    }
+    return h;
+}
+
+void disturbedWater(float2 q,float t,float bubbles,bool2 sides,inout float2 slope,inout float foam)
+{
+    float grain=noise2(q*4.73+float2(.16,-1.96)*t);
+    float fleck=noise2(q*24.73+float2(1.4,-12.6)*t);
+    float salt=0;
+    [unroll] for(int j=0;j<2;j++)
+    {
+        float2 away=fromSpoon(q,_Spoon[j]);
+        float2 pressure=_Pressure[j].xy;
+        float r=length(away);
+        float m=dot(away,pressure);
+        float roll=exp(-13.*abs(m-.139))*_Pressure[j].w;
+        float push=_Pressure[j].z*(1.-smoothstep(.09,.44,r));
+        slope+=push*(away/(r+.025)*(.16+.24*roll)-pressure*.28*cos(m*15.));
+        salt+=push*(.34+.7*roll+.43*grain)*smoothstep(.22,.68,.57*bubbles+.43*fleck);
+    }
+
+    // Each sample joins two consecutive points of a stroke, not two points on
+    // the moving hull. Drift, broaden and curl the streak after the blade exits.
+    float2 current=float2(-.07,.54);
+    int stride=all(sides)?1:2;
+    [loop] for(int k=sides.x?0:1;k<20;k+=stride)
+    {
+        float4 a=_CutStart[k], b=_CutEnd[k];
+        if(a.w==0. || t-b.z>=2.65)continue;
+        float2 first=a.xy+current*(t-a.z), last=b.xy+current*(t-b.z);
+        float u=alongCut(q,first,last);
+        float age=t-lerp(a.z,b.z,u);
+        float2 offset=q-lerp(first,last,u);
+        float range=.63+.91*age;
+        if(dot(offset,offset)>range*range)continue;
+
+        float radius=length(offset);
+        float2 radial=offset/(radius+.026);
+        float2 tangent=float2(-radial.y,radial.x)*sign(a.w);
+        float weight=lerp(abs(a.w),b.w,u)*(1.-smoothstep(.14,2.65,age));
+        float rim=radius-.101-age*.806+(.5-grain)*(.067+.096*age);
+        float pulse=exp(-5.9*abs(rim))/(1.+age*.55);
+        slope+=radial*(.171*weight*pulse*sin(rim*25.7));
+        float core=exp(-radius*radius/(.052+.134*age));
+        float spin=(radial.x*radial.y*3.+sin(radius*20.-age*8.3+2.54*grain));
+        slope+=core*weight*(.164*tangent+.089*spin*radial);
+        float broken=smoothstep(.392,.675,.64*bubbles+.36*fleck+.24*(grain-.48)+.059*spin);
+        salt+=weight*broken*(.148*pulse+.64*core*exp(-age*.65));
+    }
+    foam+=.74*(1.-exp(-1.66*salt));
+}
 
 // Short-crested wind waves in two crossing trains. The long ripples advect with
 // the current. Return both height and slope so reflections meet the waterline.
@@ -11,8 +84,8 @@ float3 riverWaves(float2 p,float t,float d)
     float2 drift=p-float2(-.32,.83)*t;
     float gust=noise2(drift*.134);
     float2 front=float2(.764,.645);
-    float amplitude=.044;
-    float freq=2.2;
+    float amplitude=.055;
+    float freq=1.92;
     float3 waves=0;
     [unroll]for(int j=0;j<8;j++)
     {
@@ -23,7 +96,7 @@ float3 riverWaves(float2 p,float t,float d)
         drift+=slope*.52;
         front=mul(float2x2(.337,-.941,.941,.337),front);
         freq*=1.797;
-        amplitude*=.792;
+        amplitude*=.742;
     }
     return waves*(.52+.92*gust);
 }
@@ -51,22 +124,10 @@ float3 riverLight(float2 uv,float3 rd,float dist,float farDepth,float3 waves)
     n+=side*sign(curve)*rings*.129*sin(8.26*ch+2.8*white);
     n+=side*sign(beam)*bow*.083;
     float foam=(.34*rings+.095*wake*exp(-abs(curve))+.47*bow)*smoothstep(.445,.7,white);
-    [branch]if(dot(delta,delta)<462.)
-    {
-        float2 hit=float2(abs(beam)-_Blade.x,tail+_Blade.z);
-        float contact=saturate(.27-_Blade.y*5)*_Row.y;
-        foam+=contact*(1.-smoothstep(.05,.42,length(hit)))*smoothstep(.21,.69,white);
-        [unroll]for(int k=0;k<12;k++)
-        {
-            float age=t-_Strokes[k].z;
-            float2 offset=q-_Strokes[k].xy-float2(-.07,.54)*age;
-            float radius=length(offset);
-            float rim=radius-age*.97-.074;
-            float weight=_Strokes[k].w*saturate(1.-age*.72)*exp(-abs(rim)*5.5);
-            n+=offset/(radius+.03)*weight*.145*sin(27*rim);
-            foam+=weight*.26*smoothstep(.36,.73,white);
-        }
-    }
+    bool2 sides=bool2(all(q>=_CutBounds[0].xy) && all(q<=_CutBounds[0].zw),
+                      all(q>=_CutBounds[1].xy) && all(q<=_CutBounds[1].zw));
+    [branch]if(_CutActive>.5 && any(sides))
+        disturbedWater(q,t,white,sides,n,foam);
     float3 normal=normalize(float3(n.x,1,n.y));
     float3 reflectedRay=reflect(rd,normal);
     float2 warp=float2(dot(normal.xz,normalize(_Across.xz)),dot(normal.xz,normalize(_Ahead.xz)));
@@ -74,14 +135,24 @@ float3 riverLight(float2 uv,float3 rd,float dist,float farDepth,float3 waves)
     shift.y=clamp(shift.y,rd.y*.76,-rd.y*.68);
     float4 mirror=tex2Dlod(_Reflection,float4(saturate(uv+shift),0,0));
     float3 reflected=mirror.rgb;
-    if(mirror.a>dist+2000. && dist>66.)
-        reflected=tex2Dlod(_Reflection,float4(uv,0,0)).rgb;
+    if(mirror.a>dist+2000. && dist>13.)
+    {
+        // Avoid pulling a strip of sky across the reflected shoreline
+        // when a high wave facet samples above a very close bank.
+        float4 nearRay=tex2Dlod(_Reflection,float4(uv+shift*.18,0,0));
+        float4 straight=tex2Dlod(_Reflection,float4(uv,0,0));
+        reflected=lerp(reflected,nearRay.a<dist+2000.?nearRay.rgb:straight.rgb,smoothstep(13.,28.,dist));
+    }
     float f=pow(1.-saturate(dot(-rd,normal)),4.4);
     float lit=sunlit(p,float3(0,1,0))*patchSun(p);
     float mud=noise2(flow*.053);
-    float3 river=lerp(float3(.164,.215,.197),float3(.345,.344,.261),mud);
-    river*=.85+.4*lit+.084*noise2(flow*.7);
-    float3 col=lerp(river,reflected*float3(.94,.967,.986),.112+.807*f);
+    float3 river=lerp(float3(.07,.149,.157),float3(.217,.257,.198),mud);
+    river*=.84+.31*lit+.121*noise2(flow*.7);
+    float3 col=lerp(river,reflected*float3(.959,.983,.986),.154+.798*f);
+    // Small steep wave facets see the bright sky between the peaks.
+    float window=exp(-13.*abs(reflectedRay.x-.205)-9.*abs(reflectedRay.y-.325));
+    float sparkle=smoothstep(.23,.74,window)*smoothstep(.1,.45,white);
+    col+=float3(.91,.788,.593)*(.055*window+.38*sparkle)*_Row.z;
     col+=float3(.53,.583,.613)*smoothstep(.47,.94,reflectedRay.y)*.23;
     col+=pow(saturate(dot(reflectedRay,_Sun)),672.)*2.*lit*float3(1.,.9,.74);
     float banks=1-smoothstep(.05,1.75,farDepth-dist);
@@ -116,7 +187,10 @@ float4 riverPrint(Film i):SV_Target
     if(plate.a<1100)col*=shelter(uv,plate.a);
     [branch] if(dist<plate.a+.48 && dist<2400)
     {
-        float3 waves=riverWaves(_RiverEye.xz+rd.xz*dist,_Sailing.x,dist);
+        float2 shore=_RiverEye.xz+rd.xz*dist;
+        float3 waves=riverWaves(shore,_Sailing.x,dist);
+        [branch]if(_CutActive>.5 && distance(shore,_Hull.xz)<3.64)
+            waves.z+=raisedLip(shore)*saturate(-rd.y*8.6);
         dist*=1.-waves.z/_RiverEye.y;
         if(dist<plate.a)col=riverLight(uv,rd,dist,plate.a,waves);
     }
@@ -125,9 +199,103 @@ float4 riverPrint(Film i):SV_Target
     col=max(0,(col-.185)*1.107+.165);
     col=lerp(col,.768+.232*(1-exp(-max(col-.768,0)*4.31)),step(.768,col));
     float tone=luminance(col);
-    col=lerp(tone.xxx,col,.89);
+    col=lerp(tone.xxx,col,.926);
     col+=float3(.006,.008,.011)*saturate(1-2*tone);
     col+=(samples(i.pos.xy).g-.5)*.012;
     return float4(saturate(col),1);
+}
+// Short ballistic fans at the catch, a lower sheet on the drive and beads
+// falling independently from the wood on recovery. Slots are time-stamped,
+// so there is no simulation step while paused or while orbiting the camera.
+struct Spindrift
+{
+    float4 pos:SV_POSITION;
+    float3 world:TEXCOORD0;
+    float2 disc:TEXCOORD1;
+    float4 tint:TEXCOORD2;
+};
+Spindrift splashVertex(uint vertex:SV_VertexID)
+{
+    Spindrift o=(Spindrift)0;
+    o.pos=float4(0,0,0,1);
+    uint id=vertex/6u, packet=id/32u, bead=id%32u;
+    float4 start=_Spray[packet], kick=_Kick[packet];
+    float age=_Sailing.x-start.w;
+    bool drip=kick.w>2.5;
+    if(kick.z<=0. || age<0. || age>.72 || (drip && bead>=7u))return o;
+    float4 r=samples(float2(id%256u,id/256u+floor(start.w*53.))+.5);
+    uint v=vertex%6u;
+    float2 corner=float2((v==1u || v==2u || v==4u)?1:0,(v==0u || v==1u || v==3u)?0:1);
+    float2 drive=kick.xy, across=float2(-drive.y,drive.x);
+    float power=.36+.64*kick.z;
+    if(!drip && bead<8u)
+    {
+        // Eight joined strips roll up from the surface. Keep the lower edge
+        // rooted in the wake rather than throwing large billboards into the air.
+        float2 seed=float2(packet,floor(start.w*71.));
+        float4 strip=samples(seed+.5);
+        float u=(bead+corner.x)*.25-1.;
+        float ridge=noise2(seed+u*4.8);
+        float speed=(1.24+.44*strip.x)*power;
+        float h=age*(speed-4.905*age);
+        if(h<=0)return o;
+        float fan=1.-u*u;
+        float peak=h*fan*(.54+.85*ridge);
+        float along=age*(.57+.9*strip.y)+.071*corner.y+.035*ridge;
+        float2 p=start.xz+drive*along+across*(u*(.135+.61*age)+.09*(strip.z-.5));
+        o.world=float3(p.x,lerp(-.014,peak,corner.y),p.y);
+        o.pos=mul(_Film,float4(o.world,1));
+        o.disc=float2(u,corner.y);
+        o.tint=float4(strip.zw,1.,power*fan*saturate(h*23.)*.52);
+        return o;
+    }
+    float2 jet=drive*(.25+1.08*r.x)+(r.y-.5)*across*3.26;
+    float lift=.78+1.36*r.w;
+    if(kick.w>.5)lift*=1.23;
+    if(drip){jet*=.24;lift=.16+.34*r.z;}
+    float2 flow=jet*power+float2(-.05,.24);
+    float3 velocity=float3(flow.x,lift*power,flow.y);
+    float3 p=start.xyz+age*velocity;
+    p.y-=4.905*age*age;
+    if(p.y<-.039)return o;
+    p.xz+=across*(r.z-.5)*(drip?.09:.26);
+    velocity.y-=9.81*age;
+    float3 right=normalize(_Across),up=normalize(_High);
+    float2 dir=normalize(float2(dot(right,velocity),dot(up,velocity))+.0001);
+    float3 axis=right*dir.x+up*dir.y;
+    float3 width=right*dir.y-up*dir.x;
+    o.disc=2.*corner-1.;
+    float size=.0029+.0058*r.z;
+    float stretch=1.25+min(1.98,abs(velocity.y)*.92);
+    p+=size*power*(o.disc.x*width+o.disc.y*stretch*axis);
+    o.world=p;
+    o.pos=mul(_Film,float4(p,1));
+    float fade=saturate((.72-age)*8.)*power*saturate(p.y*23.);
+    o.tint=float4(r.x,r.y,0.,fade*(.57+.33*r.x));
+    return o;
+}
+float4 splashColour(Spindrift i):SV_Target
+{
+    // The film's alpha is not a depth buffer. Compare against pre-water
+    // range so a far oar cannot shine through the hull, a rock, or the rower.
+    float depth=tex2Dlod(_Bank,float4(i.pos.xy*_Texel.xy,0,0)).a;
+    clip(min(depth-distance(i.world,_RiverEye),i.world.y+.006));
+    float2 uv=i.disc;
+    float alpha=i.tint.w,glint;
+    if(i.tint.z>.5)
+    {
+        float2 seed=uv*float2(9.2,3.7)+i.tint.xy*137.;
+        float grain=.64*noise2(seed)+.36*noise2(seed*3.54);
+        float edge=smoothstep(.72,.98,uv.y+.23*(grain-.5));
+        alpha*=smoothstep(.018,.28,uv.y)*(.53+.55*edge+.34*grain);
+        glint=saturate(.19+.48*edge+1.54*(grain-.41));
+    }
+    else
+    {
+        alpha*=1.-smoothstep(.22,1.,dot(uv,uv));
+        glint=saturate(.47+.51*i.tint.y+.29*uv.y);
+    }
+    float3 water=lerp(float3(.207,.284,.29),float3(.922,.948,.967),glint);
+    return float4(water,alpha);
 }
 #endif

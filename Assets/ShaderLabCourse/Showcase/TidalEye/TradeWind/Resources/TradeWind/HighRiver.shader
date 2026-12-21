@@ -53,6 +53,17 @@ Shader "Hidden/TradeWind/HighRiver"
             #pragma fragment riverPrint
             ENDHLSL
         }
+        Pass
+        {
+            Name "Oar spray"
+            ZWrite Off ZTest Always
+            Blend SrcAlpha OneMinusSrcAlpha
+            ColorMask RGB
+            HLSLPROGRAM
+            #pragma vertex splashVertex
+            #pragma fragment splashColour
+            ENDHLSL
+        }
     }
     Fallback Off
 }

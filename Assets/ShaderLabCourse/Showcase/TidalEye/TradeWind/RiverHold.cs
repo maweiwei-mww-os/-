@@ -13,6 +13,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
         internal static Mesh Build() => Build(Matrix4x4.identity,null);
         internal static Mesh Build(Matrix4x4 site,System.Func<float,float,float> terrain)
             => new Mason().Build(site,terrain);
+        internal static Mesh BankArch() => new Mason().Sluice();
 
         sealed class Mason
         {
@@ -381,6 +382,165 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 }
             }
 
+            // Surviving bell openings above the square east watch. Stone on
+            // the north wall has fallen away, leaving the sky visible through it.
+            void Belfry()
+            {
+                const float mid=64.8f,z=95;
+                Ashlar(mid-14.3f,mid+14.3f,163.2f,167.6f,z-2.7f,29,Stone);
+                Ashlar(mid-14.9f,mid+14.9f,166.8f,168.1f,z-3.2f,29.9f,Cap);
+                for(int wall=0;wall<2;wall++)
+                {
+                    float front=z+wall*17;
+                    for(int j=-1;j<=1;j++)
+                    {
+                        float x=mid+j*11.3f;
+                        float top=wall==1 && j==1?184:191+R(-1.5f,2.5f);
+                        Ashlar(x-2.52f,x+2.52f,167,top,front,5.6f,Stone,.36f,.41f);
+                        Ashlar(x-2.61f,x+2.61f,182,x>mid && wall==1?183:184,front-.64f,6.9f,Cap);
+                        if(j<1)Vault(x+5.65f,184,front-.57f,3.6f,5.5f,1.65f,6.1f,15,wall==1&&j==0);
+                        if(j<0 || (j>0 && wall==0))
+                        {
+                            float height=j<0?202-wall*4:194;
+                            Rib(x,167.3f,height,front+2.6f,4.93f,3.72f,Stone);
+                            BreachCap(x,height,front);
+                        }
+                    }
+                    if(wall==0)
+                    {
+                        Ashlar(mid-13.8f,mid+9.7f,190.8f,193.4f,front-.91f,6.8f,Stone);
+                        Coping(mid-13.8f,mid+8.2f,193.4f,front-.8f,5);
+                    }
+                }
+                Ashlar(mid-13.8f,mid-9.7f,167,195,z+4,14,Tint(Stone,.74f));
+                for(int k=0;k<9;k++)
+                {
+                    float y=199-.44f*k+R(-1,2);
+                    Ashlar(mid-13.82f,mid-10,194,y,z+3+1.81f*k,1.89f,Tint(Stone,.78f));
+                }
+            }
+            void BreachCap(float x,float y,float z)
+            {
+                for(int j=0;j<5;j++)
+                {
+                    var p=new V(x+R(-1.43f,1.42f),y,z+R(.02f,3.1f));
+                    Fragment(p,R(.69f,1.46f),Stone,R(.57f,2.4f));
+                }
+            }
+
+            // An exposed section of the old road crosses a sunken stream bed.
+            // Each leg follows the hillside below the parapet, out of the stair path.
+            void Viaduct()
+            {
+                const float z=41,level=61;
+                for(int k=0;k<5;k++)
+                {
+                    float x=-160+24*k;
+                    float baseY=Min(44,Ground(x,z)-6);
+                    float top=level+R(10.2f,12.8f);
+                    Ashlar(x-4,x+4,baseY,top,z,11,Stone,.92f,.49f,.35f);
+                    Rib(x,baseY-3,level-.61f,z+.59f,5,4,Tint(Stone,.94f));
+                    Ashlar(x-4.22f,x+4.22f,level-1.1f,level,z-.4f,12.3f,Cap);
+                    if(k<4)
+                    {
+                        Vault(x+12,level,z-.4f,8.42f,9.7f,2.9f,11.7f,21,k==0);
+                        if(k>0)
+                        {
+                            Ashlar(x-3,x+27,level+12.24f,level+14.1f,z-.18f,11.7f,Stone);
+                            Coping(x-2,x+22,level+14,z,6.6f);
+                        }
+                    }
+                    BreachCap(x,top,z);
+                }
+            }
+
+            // The washed-out bridge is on a much smaller human scale than
+            // the fortress. Build the joints and displaced voussoirs in 3D.
+            internal Mesh Sluice()
+            {
+                const float span=2.58f,spring=.8f,rise=2.32f;
+                Color dressed=Tint(Stone,.94f);
+                for(int s=-1;s<=1;s+=2)
+                {
+                    for(int j=0;j<6;j++)
+                    {
+                        float h=-1.24f+.333f*j;
+                        float foot=span+.68f, w=j==5?.799f:.68f+(5-j)*.028f;
+                        float x=s*foot;
+                        float joint=x+R(-.235f,.235f);
+                        float z=R(-.065f,.051f);
+                        Ashlar(x-w,joint-.01f,h,h+.328f,z,2.9f,Tint(dressed,R(.71f,1.01f)),.043f,.005f);
+                        Ashlar(joint,x+w,h,h+.326f,z+R(-.041f,.08f),2.89f,Tint(dressed,R(.65f,1.14f)),.026f,.009f);
+                    }
+                    Ashlar(s*3.24f-.86f,s*3.24f+.86f,.72f,.854f,-.14f,3.1f,Cap);
+                }
+                Vault(0,spring,.03f,span,rise,.66f,2.67f,23);
+                // The outer course is picked out by a thin sandstone moulding.
+                Vault(0,spring,-.069f,span+.592f,rise+.604f,.142f,.32f,29);
+                for(int i=0;i<15;i++)
+                {
+                    float x=-3.84f+i*.585f;
+                    float top=Max(1.21f,3.87f+x*.14f+R(-.16f,.23f));
+                    float low=spring+2.92f*Sqrt(Max(0,1-x*x/10.1f));
+                    if(x< -2.68f)top=low+R(.14f,.32f);
+                    for(float h=low;h<top-.06f;h+=.295f)
+                        Ashlar(x-.28f,x+.309f,h-.065f,Min(h+.227f,top),R(.079f,.27f),2.31f,Tint(dressed,R(.67f,1.07f)),.023f);
+                    for(int j=0;j<8;j++)
+                    {
+                        var p=new V(x+R(-.266f,.266f),Max(top,low)-.074f,R(.177f,2.46f));
+                        Fragment(p,R(.059f,.241f),R(0,1)<.62f?Lichen:Rock,R(.34f,1.12f));
+                    }
+                }
+                for(int j=0;j<42;j++)
+                {
+                    float x=R(3.25f,7.18f);
+                    Fragment(new V(x,4.12f-(x-3.24f)*.64f+R(-.29f,.17f),R(.3f,2.6f)),
+                        R(.359f,.79f),R(0,1)<.78f?Rock:Lichen);
+                }
+                // Broken approach and blocks half lost in the shallows.
+                for(int j=0;j<24;j++)
+                {
+                    float x=R(-4.93f,-3.28f), z=R(-1.07f,3.81f);
+                    Fragment(new V(x,R(-.35f,.37f),z),R(.209f,.687f),j%4==0?Stone:Rock);
+                }
+                return Finish("High river / washed out bridge");
+            }
+
+            void Spillway()
+            {
+                // The stream breaks around shoulders of exposed rock. U is
+                // transverse distance, V is the distance down the run.
+                const int width=15,steps=214;
+                int start=vertices.Count;
+                for(int j=0;j<=steps;j++)
+                {
+                    float z=-2+95f*j/steps;
+                    float center=RiverValley.RillX(z),level=RiverValley.RillY(z);
+                    float rapid=1-SmoothStep(0,1,Clamp01((RiverValley.RillY(z+1)-level)*.39f));
+                    float spread=2.2f+rapid*.66f+.44f*Sin(z*.81f);
+                    for(int i=0;i<=width;i++)
+                    {
+                        float t=i*2f/width-1;
+                        float h=level+.38f*Sin(7*t+.27f*z)+.17f*Cos(17*t+1.13f*z);
+                        vertices.Add(new V(center+spread*t,h,z-.28f*Sin(t*14)));
+                        colors.Add(new Color(.92f,.93f,.94f,.26f));
+                        normals.Add(new V(.16f*Sin(t*14),.86f,-1+rapid*.73f).normalized);
+                        uv.Add(new Vector2(t,z*.48f+level*.52f));
+                        if(i==0 || j==0)continue;
+                        int b=start+j*(width+1)+i;
+                        indices.Add(b-width-2);indices.Add(b-1);indices.Add(b);
+                        indices.Add(b);indices.Add(b-width-1);indices.Add(b-width-2);
+                    }
+                }
+                for(int i=0;i<217;i++)
+                {
+                    float z=R(1,88);
+                    float x=RiverValley.RillX(z)+(i%2==0?-1:1)*R(2.6f,9.1f);
+                    float h=Ground(x,z);
+                    Fragment(new V(x,h,z),R(.82f,2.35f),i%14==0?Lichen:Rock);
+                }
+            }
+
             internal Mesh Build(Matrix4x4 transform,System.Func<float,float,float> height)
             {
                 site=transform;
@@ -388,7 +548,14 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 Stairs();
                 Gate();
                 Curtain();
-                var mesh=new Mesh{name="High river / flood stair",hideFlags=HideFlags.HideAndDontSave};
+                Belfry();
+                Viaduct();
+                Spillway();
+                return Finish("High river / flood stair");
+            }
+            Mesh Finish(string name)
+            {
+                var mesh=new Mesh{name=name,hideFlags=HideFlags.HideAndDontSave};
                 if(vertices.Count>65535)mesh.indexFormat=IndexFormat.UInt32;
                 mesh.SetVertices(vertices);
                 mesh.SetNormals(normals);

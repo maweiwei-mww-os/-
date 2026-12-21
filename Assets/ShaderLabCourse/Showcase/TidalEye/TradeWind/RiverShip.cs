@@ -12,9 +12,10 @@ namespace ShaderLabCourse.Showcase.TradeWind
     internal static class RiverShip
     {
         static readonly V X = V.right, Y = V.up, Z = V.forward;
-        static readonly Color Oak = Stain(0x926c4e), Tar = Stain(0x302923), Rail = Stain(0x564338),
+        static readonly Color Oak = Stain(0x71563e), Tar = Stain(0x241f19), Rail = Stain(0x463830),
             Iron = Stain(0x5b4d42,.6f), Hemp = Stain(0xa58e6e,.4f), Stay = Stain(0x6c5745,.4f),
-            Wool = Stain(0x605348,.8f), Skin = Stain(0xae8065,.2f), Hair = Stain(0x392f29,.4f);
+            Wool = Stain(0x726752,.8f), Skin = Stain(0xbb8163,.2f), Leather = Stain(0x593d29,.46f),
+            Flax = Stain(0xa99271,.8f), Russet = Stain(0x603d2d,.8f), Chestnut = Stain(0x362921,.35f);
 
         // Keep the two angles, pivot and length in sync with RiverRowing.hlsl.
         // The port tip is the mirror image about the keel.
@@ -148,14 +149,14 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 float q=t*t, crown=q*q;
                 float beam=.726f*(1-q)*(1-.075f*t)+.022f;
                 float width=beam*Sin((.018f+.982f*level)*1.52f)+lip;
-                float rail=.402f+crown*(.245f+.061f*t)+.004f*Sin(17*t+side);
+                float rail=.402f+crown*(.339f+.076f*t)+.004f*Sin(17*t+side);
                 return new V(width*side,Lerp(-.341f+.14f*crown,rail,level),
                     t*(3.094f-.38f*q*(1-level)*(1-level)));
             }
 
             public void Hull()
             {
-                int[] plank={0x332e28,0x473a30,0x554638,0x604c3b,0x594638,0x6e5845,0x69523c};
+                int[] plank={0x282623,0x262425,0x39342a,0x423328,0x40352c,0x4d4035,0x27302c};
                 for(int s=-1;s<=1;s+=2)
                 {
                     int side=s;
@@ -166,10 +167,10 @@ namespace ShaderLabCourse.Showcase.TradeWind
                         Grid(112,6,(u,v)=>{
                             float t=2*u-1, level=(k+v)/7;
                             float grain=Noise(15*t,k*8+v*3.7f);
-                            float scrape=(v==0?.5f:v==1?-.33f:0);
-                            float wear=.65f+.49f*grain+scrape+.087f*Sin(77*t+v+k);
+                            float scrape=v==0?.15f+.82f*SmoothStep(0,1,4*grain-1.7f):v==1?-.46f:0;
+                            float wear=.57f+.57f*grain+scrape+.085f*Sin(77*t+v+k);
                             Color stain=Stain(plank[k]);
-                            if(k==5 && t>-.71f && t<-.31f && side==1)stain=Stain(0xa37d55);
+                            if(k==5 && t>-.71f && t<-.31f && side==1)stain=Stain(0x5f4934);
                             V p=Frame(side,t,level,.018f*(1-v));
                             wear*=.52f+.48f*SmoothStep(0,1,(p.y+.04f*grain)*6);
                             Vertex(p,6.32f*u,v*.135f+k*.21f,Shade(stain,wear));
@@ -178,6 +179,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
                     }
                     Grid(56,8,(u,v)=>Vertex(Frame(side,2*u-1,.42f+.58f*v,-.026f),u*6.32f,v*.48f,
                         Shade(Oak,.22f+.62f*v)),side<0);
+                    Inlay(side);
                     // Worn hand rail with a strip of pale exposed grain on the crown.
                     Grid(144,12,(u,v)=>{
                         float a=v*2*PI,t=u*2-1,wear=Noise(30*t,1.92f*v+side);
@@ -201,19 +203,87 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 {
                     V tip=Frame(0,s,1);
                     Sweep(v=>Frame(0,s,v),14,.051f,Rail,8,.065f,true);
-                    V Crest(float v)=>tip+v*Y*(s==1?.19f:.213f)+s*Z*(.065f*v);
-                    Sweep(Crest,8,.065f,Rail,8,.055f,true);
-                    Rod(Crest(.96f),Crest(1),.057f,Shade(Oak,.85f),8,.052f);
+                    V Crest(float v)=>tip+v*Y*(s==1?.289f:.223f)+s*Z*(.104f*v-.163f*v*v*v);
+                    Sweep(Crest,16,.065f,Rail,10,.033f,true);
+                    Rod(Crest(.944f),Crest(1),.041f,Stain(0x95734a,.59f),10,.032f);
+                    Sweep(u=>Crest(.744f+u*.07f),6,.049f,Stain(0x93663b,.59f),10,.045f);
                     for(int i=0;i<2;i++)
                     {
                         float start=i*.34f+.053f;
-                        Sweep(u=>Crest(start+u*.17f)+.065f*(Cos(6*PI*u)*X+Sin(6*PI*u)*Z),
+                        Sweep(u=>Crest(start+u*.17f)+(.066f-.011f*i)*(Cos(6*PI*u)*X+Sin(6*PI*u)*Z),
                             38,.008f,i==0?Stay:Hemp,5);
                     }
                     V cleat=Crest(.32f);
                     Sweep(t=>cleat+s*.063f*Z-.045f*t*X-.62f*t*Y+.023f*Sin(t*8)*X
                         -s*t*Z*.031f,14,.008f,Stay,6,.004f);
                 }
+            }
+
+            // The ferryman's willow mark is let into the curved strakes. Both
+            // the groove and its surviving strips of bronze follow the flare.
+            void Inlay(int s)
+            {
+                Color bronze=Stain(0x966e3b,.583f), glint=Stain(0xae8b55,.587f);
+                for(int end=-1;end<=1;end+=2)
+                {
+                    V Along(float u,float h,float proud=0)
+                    {
+                        float t=end*(.986f-.48f*u);
+                        return Frame(s,t,h,.023f+proud);
+                    }
+                    float Stem(float u)=>.666f+.267f*(1-Exp(-3.9f*u))-.067f*Sin(2*PI*u);
+                    Sweep(t=>Along(t,Stem(t),-.005f),58,.015f,Tar,5,.004f);
+                    Sweep(t=>Along(t,Stem(t)),63,.011f,bronze,6,.0021f);
+                    for(int j=0;j<7;j++)
+                    {
+                        float a=.035f+.074f*j;
+                        float h=.143f-.009f*j;
+                        float width=.041f-j*.0035f;
+                        for(int k=-1;k<=1;k+=2)
+                        {
+                            if(j==2 && k==1 && end==-1)continue;
+                            Grid(15,3,(u,v)=>{
+                                float dist=a+(.125f+.044f*Sin(j))*u;
+                                float sweep=Sin(u*2.3f)*h+(v-.5f)*width*Sin(u*PI);
+                                float y=Stem(a)+k*sweep+.026f*u;
+                                float wear=Noise(u*6+j*11,v);
+                                Vertex(Along(dist,y,.003f+.004f*Sin(v*PI)),u*.22f,v*.041f,
+                                    Shade(v<.25f?glint:bronze,.53f+.65f*wear));
+                            });
+                        }
+                    }
+                    Sweep(t=>Along(.088f+.047f*Cos(t*2*PI),.846f+.076f*Sin(t*2*PI)),34,.006f,glint);
+                }
+                for(int k=0;k<2;k++)
+                    Sweep(t=>Frame(s,1.96f*t-.98f,.865f+.082f*k,.023f),124,.0054f,k==1?bronze:Shade(bronze,.68f));
+                // A scarf joint at each end and hand-peened copper roves.
+                for(int j=-8;j<=8;j++)
+                {
+                    float along=.108f*j;
+                    V p=Frame(s,along,.902f,.024f);
+                    Rod(p,p+s*.008f*X,.011f,Shade(bronze,.84f),8,.008f);
+                }
+            }
+
+            void Basket(V p,float r,float height)
+            {
+                Color osier=Stain(0x926334,.4f);
+                V Weave(float t,float u,float offset)
+                {
+                    float a=2*PI*t;
+                    float w=r*(.868f+.14f*u+.051f*Sin(PI*u))+offset;
+                    return p+new V(w*Cos(a),height*u+.009f*Sin(3*a),w*.81f*Sin(a));
+                }
+                for(int k=0;k<28;k++)
+                    Sweep(t=>Weave(k/28f,t,0),8,.009f,Shade(osier,.71f));
+                for(int k=0;k<17;k++)
+                {
+                    float h=k/16f;
+                    Sweep(t=>Weave(t,h,(k%2==0?1:-1)*.008f*Cos(t*28*PI)),96,
+                        k==16?.014f:.0083f,Shade(osier,.65f+.64f*Noise(15,k)),5);
+                }
+                Sweep(t=>Weave(.5f*t,1,0)+Y*.152f*Sin(t*PI)-Z*.144f*Sin(t*PI),36,.018f,Rail,8);
+                Bundle(p+.78f*height*Y,new V(.9f*r,.082f,.67f*r),Stain(0x6c6a4f,.8f));
             }
 
             void Bundle(V center,V size,Color dye,float bias=0)
@@ -270,16 +340,30 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 Bundle(new V(0,.269f,-1.74f),new V(.423f,.169f,.282f),Stain(0x715141,.8f),.8f);
                 Bundle(new V(0,.403f,-2.09f),new V(.324f,.155f,.16f),Stain(0x786450,.8f),1.1f);
                 Bundle(new V(.03f,.241f,1.29f),new V(.413f,.17f,.325f),Stain(0x635c4c,.8f),-1.25f);
+                Basket(new V(.032f,.26f,1.856f),.222f,.307f);
                 Grid(36,38,(u,v)=>{
                     float x=2*u-1,z=2*v-1;
                     float crease=Sin(9*x+2*Sin(z*3)+z)+.31f*Sin(14*z+9*x);
-                    float y=.631f-.061f*z-.075f*x*x-.194f*Pow(Abs(x),7)
+                    float y=.572f-.054f*z-.075f*x*x-.194f*Pow(Abs(x),7)
                         -.142f*Pow(Abs(z),5)+.013f*crease+.019f*Noise(4*x,4*z);
-                    float light=.88f+.085f*crease+.08f*Noise(19*x,15*z);
+                    float light=.79f+.141f*crease+.27f*Noise(19*x,15*z);
                     if(u==0 || u==1 || v==0 || v==1)light*=.61f;
                     Vertex(new V((.37f+.073f*z)*x+.02f*Sin(6*z),y,-1.899f+.341f*z+.067f*x),
-                        u*.87f,v*.74f,Shade(Stain(0x89816b,.8f),light));
+                        u*.87f,v*.74f,Shade(Stain(0x998975,.8f),light));
                 },true);
+                for(int i=-1;i<=1;i+=2)
+                {
+                    V Lashing(float t)
+                    {
+                        float a=PI*2*t;
+                        return new V(i*(.213f+.034f*Cos(a))+.017f*Sin(a),.355f+.266f*Cos(a),-1.892f+.369f*Sin(a));
+                    }
+                    Sweep(Lashing,52,.015f,Hemp,7);
+                    Sweep(t=>Lashing(t)+.011f*(Cos(t*98)*X+Sin(t*98)*Y),132,.0051f,Stay,4);
+                }
+                for(int k=0;k<6;k++)
+                    Sweep(t=>new V(-.044f+(.119f+.017f*k)*Cos(t*PI*2),.535f+.012f*k+.009f*Sin(3*t*PI),
+                        -1.617f+(.097f+.015f*k)*Sin(t*PI*2)),36,.014f,k%2==0?Stay:Hemp,7);
                 for(int i=0;i<7;i++)
                     Sweep(t=>new V(-.21f+(.095f+.016f*i)*Sin(t*PI*2),.146f+.013f*i,
                         -1.26f+(.112f+.011f*i)*Cos(t*PI*2)),25,.013f,Hemp);
@@ -314,7 +398,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
 
             public void Traveller()
             {
-                Color breeches=Stain(0x493e32,.8f), leather=Stain(0x423228,.8f);
+                Color breeches=Stain(0x514432,.8f), leather=Shade(Leather,.7f);
                 // Pelvis and knees stay braced on the thwart throughout the stroke.
                 Ball(new V(0,.389f,-.555f),new V(.229f,.142f,.183f),breeches,16);
                 for(int s=-1;s<=1;s+=2)
@@ -331,122 +415,313 @@ namespace ShaderLabCourse.Showcase.TradeWind
                     }
                 }
                 link=1;
-                // Folds on a damp wool mantle run across the back in hanging arcs.
-                V Drape(float a,float v)
-                {
-                    float x=Sin(a),z=Cos(a);
-                    float rise=SmoothStep(0,1,v);
-                    float heavy=Pow(1-v,3);
-                    float drape=3.5f*x*x*Max(0,-z)+1.6f*x;
-                    float ripple=Sin(25*v-drape+Sin(a*3))+.31f*Sin(48*v-2*drape+5*x);
-                    float seam=Cos(11*a+4*v+.42f*ripple);
-                    float fold=.013f*ripple+.011f*seam;
-                    float w=.221f-.038f*Sin(PI*v)+.073f*SmoothStep(0,1,v*1.4f)
-                        -.179f*Pow(v,8)+.072f*heavy+fold;
-                    float depth=.183f+.054f*heavy-.065f*Pow(v,8)+fold;
-                    float h=.304f+.651f*v+(.013f*Sin(7*a)+.019f*x)*heavy;
-                    return new V(w*x,h,-.575f+.157f*rise+depth*z-.124f*heavy*Max(0,-z));
-                }
-                Grid(54,47,(u,v)=>{
-                    float a=PI*2*u;
-                    float wear=.76f+.18f*Noise(18*u,22*v)+.083f*Sin(42*v+3*Sin(a*3))+.09f*v;
-                    float edge=SmoothStep(0,1,v*9);
-                    Vertex(Drape(a,v),u*1.45f,v*.77f,Shade(Wool,wear*(.66f+.34f*edge)));
-                });
-                // A second torn capelet and folded hood bridge the shoulders.
-                Color russet=Stain(0x764637,.8f);
-                Grid(54,17,(u,v)=>{
-                    float a=u*2*PI;
-                    float hem=.604f+.091f*Sin(a)+.045f*Cos(a*3)+.02f*Sin(a*17);
-                    float h=Lerp(hem,.992f,v);
-                    V p=Drape(a,h);
-                    p.x*=1.19f+.029f*Sin(7*a);
-                    p.z+=.037f*Cos(a)+.012f*Sin(18*a+6*v);
-                    p.y+=.011f*Sin(11*a)+.012f;
-                    Vertex(p,u*1.49f,v*.282f,Shade(russet,.72f+.18f*Noise(v*5,u*48)+.16f*v));
-                });
-                for(int i=0;i<3;i++)
-                {
-                    float j=i;
-                    Sweep(t=>{
-                        float a=PI*(.49f+1.02f*t);
-                        return new V(.215f*Sin(a),.926f-.034f*j+.192f*Cos(a),-.445f+(.221f+.018f*j)*Cos(a));
-                    },24,.047f,Shade(Wool,1.14f-.1f*i),8);
-                }
-                Grid(32,20,(u,v)=>{
-                    float x=2*u-1, taper=1-x*x;
-                    float rim=Sin(x*8+v*10);
-                    V p=new V(.21f*x,.957f-(.109f+.11f*taper)*(1-v)+.018f*rim,
-                        -.485f-taper*(.22f+.043f*Sin(v*PI)+.021f*rim)+.132f*v*v);
-                    Vertex(p,u*.44f,v*.22f,Shade(Wool,.91f+.121f*rim));
-                },true);
-                Rod(new V(0,.882f,-.434f),new V(0,1.079f,-.36f),.095f,Wool,12,.081f);
+                Tunic();
+                Mantle();
                 Head();
+                Hair();
                 link=0;
             }
 
+            // The undyed tunic gathers at a wide belt against the lumbar spine.
+            void Tunic()
+            {
+                V Coat(float a,float v)
+                {
+                    float x=Sin(a), z=Cos(a);
+                    float w=.218f+.052f*SmoothStep(0,1,(v-.41f)*2.6f)-.175f*Pow(v,9);
+                    float r=.159f+.047f*Pow(1-v,4)-.065f*Pow(v,10);
+                    float crease=.011f*Sin(37*v+4*x+2*Sin(4*a))+.008f*Cos(7*a-4*v);
+                    return new V(x*(w+crease),.299f+.654f*v,-.576f+.142f*SmoothStep(0,1,v)+z*(r+crease));
+                }
+                Grid(40,26,(u,v)=>{
+                    float a=u*2*PI;
+                    Vertex(Coat(a,v),u*1.36f,v*.7f,Shade(Wool,.73f+.30f*Noise(u*53,v*15)));
+                });
+                V Shawl(float a,float t)
+                {
+                    float bottom=.739f+.048f*Sin(a+.94f)+.049f*Cos(3*a)+.013f*Cos(19*a);
+                    float v=Lerp(bottom,.992f,t);
+                    float breadth=.046f+.017f*Cos(11*a+6*t)+.014f*Cos(3*a);
+                    return Coat(a,v)+new V(Sin(a)*(breadth+.021f*(1-t)),.014f,
+                        Cos(a)*(.041f+.012f*Sin(12*a+6*t)));
+                }
+                Grid(66,16,(u,v)=>{
+                    float a=u*2*PI;
+                    float sun=.59f+.38f*Noise(u*31,v*5)+.15f*Sin(32*a+v);
+                    Vertex(Shawl(a,v),u*1.68f,v*.28f,Shade(Russet,sun*SmoothStep(1,.68f,v)));
+                });
+                Sweep(t=>Shawl(t*2*PI,0),108,.006f,Shade(Leather,1.27f));
+                // A broad cross belt gathers the front panels under a tarnished clasp.
+                V Belt(float u,float v)
+                {
+                    float a=Lerp(-1.04f,1.26f,u);
+                    float h=.862f-.51f*u+v*.074f;
+                    V p=Coat(a,h);
+                    p.z+=.065f*(1-SmoothStep(0,1,(u-.33f)*2.1f))+.018f;
+                    return p;
+                }
+                Grid(29,4,(u,v)=>Vertex(Belt(u,v),u*.73f,v*.06f,Shade(Leather,v==0 || v==1?1.38f:.84f)));
+                V pin=Belt(.156f,.5f)+.01f*Z;
+                Sweep(t=>pin+.038f*(X*Cos(t*2*PI)+Y*Sin(t*2*PI)),20,.006f,Stain(0x947551,.6f));
+                Rod(pin-.036f*X,pin+.034f*X,.0055f,Iron);
+                V Waist(float a,float v)
+                {
+                    float h=.505f+.071f*v+.011f*Sin(a*2-.2f);
+                    return new V(.239f*Sin(a),h,-.536f+.187f*Cos(a));
+                }
+                Grid(46,6,(u,v)=>Vertex(Waist(2*PI*u,v),1.47f*u,v*.069f,
+                    Shade(Leather,v==0 || v==1?1.48f:.78f+.17f*Sin(17*u))));
+                // A forged rectangular slide and belt tongue on the exposed right hip.
+                Color brass=Stain(0xab8851,.6f);
+                V Buckle(float u,float v)=>Waist(2.21f+.16f*u,v)+new V(.008f,0,-.009f);
+                for(int j=0;j<=1;j++)
+                {
+                    Rod(Buckle(j,0),Buckle(j,1),.006f,brass);
+                    Rod(Buckle(0,j),Buckle(1,j),.006f,brass);
+                }
+                Rod(Buckle(.5f,0),Buckle(.5f,.68f),.004f,brass);
+                V pouch=new V(.118f,.431f,-.728f);
+                Ball(pouch,new V(.089f,.079f,.053f),Shade(Leather,.87f),20);
+                V Flap(float u,float v)=>pouch+new V(.079f*(2*u-1),.093f-.112f*v+.018f*Abs(2*u-1),
+                    -.035f-.028f*Sin(PI*v*.74f)+.012f*(2*u-1));
+                Grid(14,7,(u,v)=>Vertex(Flap(u,v),.16f*u,.11f*v,Shade(Leather,1.15f)));
+                Sweep(t=>Flap(t,1),12,.004f,Stay);
+                Rod(Flap(.5f,.84f),Flap(.5f,.84f)-Z*.009f,.01f,brass,10);
+                Grid(26,5,(u,v)=>{
+                    float a=1.48f+1.09f*u;
+                    float t=.87f-.528f*u+.062f*v;
+                    V p=Coat(a,t)+new V(.022f*Sin(a),0,.03f*Cos(a));
+                    Vertex(p,u*.46f,v*.052f,Shade(Leather,v==0 || v==1?1.48f:.9f));
+                });
+            }
+
+            // Wool gathered over the right shoulder, pulled across the spine by the
+            // weight of the loose end. The two selvages hang at different lengths.
+            void Mantle()
+            {
+                V Fold(float u,float v,out float shade)
+                {
+                    float x=2*u-1, hem=Pow(1-v,3), upper=SmoothStep(0,1,(v-.2f)*1.26f);
+                    float w=.155f+.133f*upper;
+                    float center=-.294f+.313f*SmoothStep(0,1,v);
+                    float a=x*1.23f+.052f*Sin(4*v+x);
+                    float gather=14*u-3*v+1.25f*Sin(4*v+.73f*x);
+                    float ripple=Sin(gather)+.30f*Sin(gather*2+.7f);
+                    float tuck=Exp(-Pow(14*(v-.833f-.103f*x+.034f*x*x),2));
+                    float bias=v-.176f*x-.058f*Sin(u*PI+.74f);
+                    float roll1=Exp(-Pow((bias-.694f)*18,2))-.72f*Exp(-Pow((bias-.631f)*23,2));
+                    float roll2=Exp(-Pow((bias-.52f-.084f*x)*19,2))-.78f*Exp(-Pow((bias-.46f-.084f*x)*19,2));
+                    float ridges=roll1+.76f*roll2;
+                    float crease=.018f*ripple+.0041f*Sin(42*u-5*v)+.03f*tuck+.032f*ridges;
+                    float px=center+(w+crease)*Sin(a);
+                    float py=Lerp(.215f+.043f*x+.012f*Sin(18*u),.944f-.053f*x*x+.016f*x,v);
+                    float pz=-.444f-.294f*(1-upper)-.144f*hem-Cos(a)*(.222f+crease-.077f*Pow(v,6));
+                    // Keep the outer face clear of the leather belt when the spine bends.
+                    float back=-.576f+.142f*SmoothStep(0,1,v)-.224f*Sqrt(Max(0,1-px*px/.08f));
+                    pz=Min(pz,back-.013f-crease);
+                    // Turn the upper edge inward over the shoulder and under the collar.
+                    // This closes the neckline when the player looks down from above.
+                    float roll=SmoothStep(0,1,(v-.921f)/.079f);
+                    px*=1-.19f*roll;
+                    py+=.027f*Sin(PI*roll);
+                    pz=Lerp(pz,-.436f-.083f*Cos(a),roll);
+                    shade=(.771f+.135f*ripple+.132f*tuck+.203f*Noise(27*u,14*v)+.28f*ridges)*(1-.42f*hem);
+                    return new V(px,py,pz);
+                }
+                Grid(60,52,(u,v)=>{
+                    V p=Fold(u,v,out float shade);
+                    Vertex(p,.59f*u,.92f*v,Shade(Russet,shade));
+                });
+                // A bound diagonal edge breaks up the main drape at the shoulder.
+                V Welt(float u,float offset)
+                {
+                    float h=.693f+.176f*(2*u-1)+.058f*Sin(u*PI+.74f)+offset;
+                    return Fold(u,h,out _)-.006f*Z;
+                }
+                Sweep(t=>Welt(t,.002f),62,.0053f,Shade(Russet,1.14f));
+                for(int j=0;j<20;j++)
+                    Sweep(t=>Welt(.028f+.047f*j+.024f*t,.013f),3,.0017f,Shade(Flax,.63f),4);
+                for(int edge=0;edge<2;edge++)
+                {
+                    Sweep(t=>Fold(edge,t,out _),70,.006f,Shade(Russet,.58f));
+                    for(int j=0;j<36;j++)
+                    {
+                        float at=.016f+.025f*j;
+                        V p=Fold(edge,at,out _);
+                        float wear=Noise(12.6f,j*.76f);
+                        Rod(p,p+new V(.011f*Sin(j),-.01f-.041f*wear,-.009f*wear),
+                            .003f,Shade(Russet,1.35f),4,.0007f);
+                    }
+                }
+                // A slip of darker woven cloth patched into the lower diagonal.
+                V Patch(float u,float v)=>Fold(.61f+.246f*u+.023f*v,.357f+.149f*v-.038f*u,out _)-.006f*Z;
+                Grid(12,12,(u,v)=>Vertex(Patch(u,v),.15f*u,.17f*v,Shade(Russet,.72f+.19f*u)));
+                for(int side=0;side<=1;side++)
+                for(int i=0;i<8;i++)
+                {
+                    float start=i*.125f;
+                    Sweep(t=>Patch(start+.066f*t,side)-.003f*Z,3,.0017f,Flax,4);
+                    Sweep(t=>Patch(side,start+.069f*t)-.003f*Z,3,.0017f,Flax,4);
+                }
+                Grid(56,19,(u,v)=>{
+                    float a=2*PI*u, x=Sin(a), z=Cos(a);
+                    float rear=Max(0,-z), t=Pow(1-v,2);
+                    float fold=Sin(12*v+.84f*Sin(3*a)+x*2.1f);
+                    float depth=.145f+.142f*t+.022f*fold+.153f*rear*t;
+                    float y=.838f+.131f*v-.017f*rear-.099f*rear*t+.051f*x*t;
+                    V p=new V(x*(.127f+.177f*t+.016f*fold),y,-.424f+z*depth);
+                    Vertex(p,1.31f*u,.26f*v,Shade(Russet,.8f+.175f*fold+.087f*Noise(31*u,6*v)));
+                });
+            }
+
+            // Each station stores the half-width, depth and longitudinal centre of
+            // the skull. Paired cheek ridges and recessed eye sockets sit on that form.
             void Head()
             {
-                V face=new V(0,1.076f,-.369f);
-                Ball(face,new V(.105f,.143f,.111f),Skin,22);
-                // Cheeks, brow, eyes and bridge of the nose stay subdued in shadow.
-                for(int s=-1;s<=1;s+=2)
+                var profile=new[]{
+                    new V(.026f,.038f,-.309f),new V(.054f,.059f,-.325f),new V(.073f,.076f,-.339f),
+                    new V(.08f,.088f,-.35f),new V(.081f,.094f,-.358f),new V(.084f,.097f,-.361f),
+                    new V(.086f,.102f,-.361f),new V(.085f,.096f,-.363f),new V(.085f,.104f,-.364f),
+                    new V(.083f,.103f,-.365f),new V(.081f,.099f,-.368f),new V(.067f,.088f,-.37f),
+                    new V(.051f,.071f,-.37f),new V(.002f,.007f,-.37f)};
+                V Face(float a,float step)
                 {
-                    Ball(face+new V(.096f*s,-.012f,-.013f),new V(.024f,.041f,.02f),Skin);
-                    Ball(face+new V(.05f*s,-.034f,.073f),new V(.038f,.036f,.029f),Skin);
-                    Ball(face+new V(.039f*s,.001f,.104f),new V(.021f,.006f,.005f),Shade(Hair,.61f));
-                    Sweep(t=>face+new V(s*(.019f+.052f*t),.017f+.007f*Sin(t*PI),.111f-.028f*t),
-                        7,.008f,Hair,5,.004f);
+                    int k=Clamp(FloorToInt(step),0,profile.Length-2);
+                    V p=V.Lerp(profile[k],profile[k+1],step-k);
+                    float x=Sin(a), z=Cos(a);
+                    float cheek=Exp(-Pow((Abs(x)-.52f)*4.5f,2))*Max(0,z);
+                    float socket=Exp(-Pow((step-7)*1.8f,2));
+                    float plane=.008f*Exp(-Pow(step-5.8f,2))-.004f*socket;
+                    return new V(p.x*x,.94f+.018f*step,p.z+p.y*z+cheek*plane);
                 }
-                Rod(face+new V(0,.01f,.1f),face+new V(0,-.042f,.134f),.011f,Skin,8,.015f);
-                Ball(face+new V(0,-.096f,.053f),new V(.081f,.078f,.072f),Hair,16);
-                Ball(face+new V(0,-.064f,.125f),new V(.026f,.007f,.004f),Shade(Skin,.49f));
-                // Locks clump under rain, tapering to fine irregular ends at the nape.
-                V Lock(float a,float u,float layer)
+                Rod(new V(0,.881f,-.434f),new V(0,1.04f,-.369f),.083f,Shade(Skin,.65f),18,.071f);
+                Grid(54,39,(u,v)=>{
+                    float step=13*v, a=u*2*PI;
+                    float shadow=.92f-.16f*Exp(-Pow((step-7)*1.6f,2))-.24f*SmoothStep(0,1,(step-8)/3);
+                    Vertex(Face(a,step),.59f*u,.28f*v,Shade(Skin,shadow*(.9f+.15f*Noise(u*29,v*18))));
+                });
+                Color shadowHair=Shade(Chestnut,.61f), brindle=Shade(Chestnut,.92f);
+                for(int side=-1;side<=1;side+=2)
                 {
-                    float q=a+.166f*Sin(9*u+2*a)+.22f*Sin(a*2)*u;
-                    float length=.205f+.056f*Sin(a*7)+layer*.027f;
-                    float front=SmoothStep(0,1,(Cos(a)-.16f)*1.7f);
-                    float root=Sin(Min(1,u*2.09f)*PI*.5f);
-                    float w=root*(.117f+.014f*layer+.015f*Sin(a*11+8*u)+.017f*u*u);
-                    float h=.146f-.073f*(1-Cos(Min(1,2*u)*PI*.5f))
-                        -.015f*Sin(a*17+4*u)-length*Max(0,(u-.38f)/.62f)*(1-.88f*front);
-                    return face+new V(Sin(q)*w,h,Cos(q)*w-.042f-.046f*u*u+.055f*front);
+                    Ball(Face(side*1.54f,6.55f),new V(.015f,.032f,.015f),Shade(Skin,.72f));
+                    // Upper and lower lids meet at both corners, under the brow ridge.
+                    Sweep(t=>Face(side*(.152f+.53f*t),7.85f+.183f*Sin(PI*t))+.002f*Z,
+                        8,.006f,shadowHair,6,.002f);
+                    Sweep(t=>Face(side*(.197f+.359f*t),7.014f+.09f*t)+Z*.0035f,8,.0031f,shadowHair,6,.001f);
+                    Sweep(t=>Face(side*(.197f+.359f*t),6.99f-.21f*Sin(PI*t))+.004f*Z,
+                        9,.003f,Shade(Skin,.8f),6,.001f);
+                    Ball(Face(side*.36f,7.02f)+.005f*Z,new V(.004f,.004f,.003f),shadowHair);
+                    Ball(Face(.13f*side,4.67f)+.009f*Z,new V(.009f,.007f,.012f),Shade(Skin,.84f));
                 }
-                Ball(face+new V(0,.04f,-.045f),new V(.122f,.123f,.125f),Hair,18);
-                for(int i=0;i<58;i++)
+                Grid(16,12,(u,v)=>{
+                    float x=2*u-1;
+                    V p=Face(x*(.13f+.11f*(1-v)),4.55f+3.47f*v);
+                    p.z+=(1-x*x)*(.033f-.032f*v+.007f*Sin(v*PI));
+                    p.y+=.004f*x*x;
+                    Vertex(p,u*.04f,v*.065f,Shade(Skin,.81f+.19f*v));
+                });
+                // Model the beard as a broken edge descending from each sideburn.
+                V Beard(float a,float v)
                 {
-                    float a=i*2.39996f,layer=(i%5)*.25f;
-                    Color tint=Shade(Hair,.87f+.42f*Sin(17.04f*i)+.19f*layer);
-                    Sweep(t=>Lock(a,t,layer),13,.021f,tint,5,.002f);
-                    if(i%3==0)
-                        Sweep(t=>Lock(a+.09f,t,layer+.67f),14,.004f,Shade(tint,1.36f),4,.001f);
+                    float edge=3.46f+3.76f*Pow(Abs(Sin(a)),3)+.17f*Sin(17*a);
+                    float t=Sin(v*1.54f);
+                    V p=Face(a,edge*(1-t));
+                    p.z+=Cos(a)*(.011f+.016f*t);
+                    p.x+=Sin(a)*(.009f+.041f*t*t);
+                    p.y-=(.042f+.013f*Sin(16*a)+.005f*Cos(39*a))*v*v;
+                    return p;
+                }
+                Grid(42,12,(u,v)=>{
+                    float a=(u-.5f)*3.21f;
+                    Vertex(Beard(a,v),u*.31f,v*.16f,Shade(brindle,.72f+.39f*Noise(31*u,v*5)));
+                });
+                for(int j=0;j<45;j++)
+                {
+                    float a=(j-22)*.071f;
+                    Color dye=Shade(Chestnut,j%6==0?1.39f:.81f+.33f*Sin(37*j));
+                    Sweep(t=>Beard(a+.033f*Sin(7*t+3*a),t)+.002f*Z,8,.006f,dye,5,.0009f);
+                }
+                for(int side=-1;side<=1;side+=2)
+                    Sweep(t=>Face(side*t*.61f,4.15f-t*.72f)+Z*.014f,9,.008f,brindle,8,.003f);
+                Sweep(t=>Face(t*.49f-.245f,3.52f+.043f*Sin(PI*t))+.017f*Z,10,.0027f,Shade(Skin,.54f));
+            }
+
+            void Hair()
+            {
+                // Rain groups the hair in tapered locks. The crest follows the skull
+                // and the free ends turn under gravity, with a broken parting above the brow.
+                Ball(new V(0,1.103f,-.384f),new V(.096f,.085f,.113f),Shade(Chestnut,.75f),24);
+                Ball(new V(0,1.044f,-.428f),new V(.093f,.101f,.079f),Shade(Chestnut,.69f),20);
+                V Lock(float a,float v,float layer)
+                {
+                    float side=Sin(a), front=SmoothStep(0,1,(Cos(a)-.31f)*1.86f);
+                    float arc=Min(1,v*1.62f), tail=1-arc;
+                    float free=Max(0,(v-.56f)/.44f);
+                    float q=a+.121f*Sin(11*v+4*a)+.086f*Sin(18*v-9*a)+.4f*front*side*v;
+                    float wind=.013f*Sin(7*a+8*v)+.006f*Cos(9*a-13*v);
+                    float radius=Sin(arc*PI*.5f)*(.102f+.012f*layer+wind+.008f*free);
+                    float fall=.141f+.029f*Sin(6*a)+.019f*Cos(13*a)+.009f*layer;
+                    float y=1.176f+.009f*layer-(1-Cos(arc*1.48f))*(.103f-.039f*front);
+                    y+=.008f*Sin(a*7+v*6)-free*fall*(1-.81f*front);
+                    return new V(-.028f*tail+Sin(q)*radius,y,
+                        -.376f+Cos(q)*radius*1.12f-.049f*free*(1-front)+.021f*front);
+                }
+                for(int j=0;j<44;j++)
+                {
+                    float a=j*2.39996f, layer=(j%5)*.25f;
+                    Color dye=Shade(Chestnut,.9f+.27f*Sin(12.7f*j)+.15f*layer);
+                    Sweep(v=>Lock(a,v,layer),17,.017f,dye,7,.0014f);
+                    for(int l=0;l<2;l++)
+                    {
+                        float q=a+.043f*(l*2-1);
+                        Sweep(v=>Lock(q,v,layer+1.29f),19,.0029f,
+                            Shade(dye,l==0?1.32f:.81f),4,.0006f);
+                    }
                 }
             }
 
             // Arm links and oars are modelled with +Z along their length.
             void Sleeve(bool upper)
             {
-                Color dye=upper?Stain(0x574c40,.8f):Stain(0x756754,.8f);
-                Grid(14,19,(u,v)=>{
+                Color dye=upper?Stain(0x615944,.8f):Stain(0x695f4c,.8f);
+                Grid(22,26,(u,v)=>{
                     float a=u*PI*2;
                     float h=(upper?.397f:.344f)*v-(upper?.045f:.033f);
-                    float crease=Sin(27*v+2*Cos(a))+.46f*Sin(51*v+3*a);
+                    float crease=Sin(22*v+2*Cos(a))+.46f*Sin(51*v+3*a);
                     float r=upper?Lerp(.095f,.078f,v):Lerp(.081f,.049f,v);
-                    r+=.007f*crease+.005f*Cos(6*a+v*4);
-                    Vertex(new V(r*Cos(a),r*Sin(a),h),u*.53f,v*.37f,Shade(dye,.89f+.124f*crease));
+                    r+=.009f*crease+.005f*Cos(6*a+v*4);
+                    Vertex(new V(r*Cos(a),r*Sin(a),h),u*.53f,v*.37f,Shade(dye,.86f+.19f*crease));
                 });
                 if(upper)
                 {
-                    Ball(V.zero,new V(.103f,.104f,.106f),Stain(0x6d4337,.8f));
+                    Ball(V.zero,new V(.103f,.104f,.106f),Russet,16);
                     Ball(Z*.322f,new V(.079f,.079f,.083f),dye);
-                    Rod(Z*.21f,Z*.24f,.097f,Stain(0x483c34,.8f),12,.092f);
+                    V Capelet(float a,float v)
+                    {
+                        float r=.108f+.008f*Sin(6*a-2*v)+.004f*Sin(17*a);
+                        float h=Lerp(-.015f,.13f+.021f*Cos(a)+.007f*Cos(9*a),v);
+                        return new V(Cos(a)*r,Sin(a)*r,h);
+                    }
+                    Grid(36,10,(u,v)=>Vertex(Capelet(2*PI*u,v),.67f*u,.15f*v,
+                        Shade(Russet,.66f+.36f*Noise(17*u,5*v))));
+                    Sweep(t=>Capelet(2*PI*t,1),45,.005f,Shade(Russet,1.19f));
+                    for(int i=0;i<17;i++)
+                    {
+                        V p=Capelet(i*2.4f,1);
+                        Rod(p,p+Z*(.004f+.028f*Noise(i,1)),.0025f,Shade(Russet,.78f),4,.001f);
+                    }
                 }
                 else
                 {
-                    Rod(.21f*Z,.298f*Z,.068f,Stain(0x48362b,.8f),10,.052f);
-                    for(int i=0;i<3;i++)
-                        Rod((.212f+.028f*i)*Z,(.221f+.028f*i)*Z,.071f-.005f*i,Stay,10);
+                    Rod(.166f*Z,.308f*Z,.078f,Leather,16,.053f);
+                    for(int i=0;i<2;i++)
+                    {
+                        float h=.172f+.092f*i, r=.081f-.014f*i;
+                        Rod(h*Z,(h+.019f)*Z,r,Shade(Leather,1.31f),16,r-.003f);
+                        Rod(h*Z,(h+.004f)*Z,r+.002f,Stay,16);
+                    }
+                    Sweep(t=>new V(Sin(11*t),Cos(11*t),0)*(.077f-.017f*t)+Z*(.195f+.082f*t),
+                        31,.004f,Stay);
                 }
             }
 
@@ -472,12 +747,13 @@ namespace ShaderLabCourse.Showcase.TradeWind
                         Vertex(new V(x,y,z),v*.62f,u*.34f,Shade(Oak,.93f-.36f*v));
                     });
                     V grip=-.598f*Z;
-                    Ball(grip+.013f*Y,new V(.053f,.043f,.064f),Shade(Skin,.92f),12);
+                    Ball(grip+.022f*Y,new V(.048f,.033f,.053f),Leather,14);
                     float palm=side==0?1:-1;
                     for(int f=0;f<4;f++)
-                        Sweep(t=>grip+new V(.033f*Cos(t*PI)*palm,.035f*Sin(t*PI),f*.019f-.029f),
-                            6,.011f,Skin,5,.009f);
-                    Rod(grip+.023f*Y-.033f*Z,grip-.024f*Y-.046f*Z,.018f,Shade(Skin,.94f),7,.013f);
+                        Sweep(t=>grip+new V(.038f*Cos(t*PI*1.56f)*palm,.037f*Sin(t*PI*1.56f),f*.021f-.032f),
+                            11,.013f,Shade(Leather,1.35f),6,.009f);
+                    Sweep(t=>grip+new V(.038f*palm*Cos(t*2.1f),.024f-.059f*t,-.03f-.016f*Sin(PI*t)),
+                        6,.018f,Shade(Leather,1.28f),7,.013f);
                 }
             }
         }
