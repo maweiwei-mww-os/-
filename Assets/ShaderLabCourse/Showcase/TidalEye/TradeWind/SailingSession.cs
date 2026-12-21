@@ -35,6 +35,11 @@ namespace ShaderLabCourse.Showcase.TradeWind
             SetView(0);
         }
 
+        public void RiverSound(float dt,bool audible,float speed)
+        {
+            surf?.Mix(dt,audible,0,0,Abs(speed),0);
+        }
+
         public void CanyonSound(float dt,SunRun run)
         {
             score.Mix(null,voyage,run.Paused,dt,TideAction.None,run);
