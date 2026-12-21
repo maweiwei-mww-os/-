@@ -61,10 +61,7 @@ namespace ShaderLabCourse.Showcase
             }
             lastWeather=(int)weather;
             session.voyage.Weather.Select(lastWeather);
-            var args=System.Environment.GetCommandLineArgs();
-            if(System.Array.IndexOf(args,"-whalesong")>=0)ToggleSong();
-            else if(startOnRiver && System.Array.IndexOf(args,"-classic")<0 &&
-                    System.Array.IndexOf(args,"-voyage-check")<0)SetRiver(true);
+            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-whalesong")>=0)ToggleSong();
         }
 
         void Init(bool ocean=true)
@@ -88,7 +85,6 @@ namespace ShaderLabCourse.Showcase
         void OnGUI()
         {
             if(!Application.IsPlaying(gameObject) || session==null)return;
-            if(onRiver){RiverHint();return;}
             if(OnLand && watch==Watch.None)
             {
                 if(Event.current.type==EventType.Repaint)session.panel.DrawSun(Run,recordSun,session.score,PortraitView);
@@ -129,7 +125,6 @@ namespace ShaderLabCourse.Showcase
             if(!Application.IsPlaying(gameObject)){RenderAt(stillTime,view.aspect);return;}
             float dt=Min(.1f,Time.captureDeltaTime>0?Time.captureDeltaTime:Time.unscaledDeltaTime);
             session.score.Volume=music;
-            if(UpdateRiver(dt))return;
             if(watch!=Watch.None && (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.F9)))
             {
                 SetWatch(Watch.None);
@@ -420,7 +415,6 @@ namespace ShaderLabCourse.Showcase
             if(ownsPipeline && QualitySettings.renderPipeline==coursePipeline)QualitySettings.renderPipeline=previous;
             ownsPipeline=false;
             if(canvas)canvas.SetPropertyBlock(null);
-            ReleaseRiver();
             session?.Dispose();session=null;
             land?.Dispose();land=null;Run=null;OnLand=false;
             Free(relief);Free(halo);relief=halo=null;

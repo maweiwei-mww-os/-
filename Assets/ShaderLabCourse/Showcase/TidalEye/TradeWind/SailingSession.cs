@@ -35,12 +35,6 @@ namespace ShaderLabCourse.Showcase.TradeWind
             SetView(0);
         }
 
-        public void RiverSound(float dt,bool audible,float speed,float yaw=0,float distance=12)
-        {
-            surf?.River(dt,audible,speed,yaw,distance);
-        }
-        public void OarSound(float strength,float side,bool entry)=>surf?.Oar(strength,side,entry);
-
         public void CanyonSound(float dt,SunRun run)
         {
             score.Mix(null,voyage,run.Paused,dt,TideAction.None,run);

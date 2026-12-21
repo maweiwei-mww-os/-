@@ -35,7 +35,6 @@ Shader "ShaderLabCourse/Showcase/Tidal Eye"
             float4 _Hall;
             float _Iris, _Bars;
             float _DawnFade;
-            float _HighRiver;
             #define TRADE_MERIDIAN_HARBOR
             #include "TradeWind/Instruments.hlsl"
             CBUFFER_START(UnityPerMaterial)
@@ -144,35 +143,9 @@ Shader "ShaderLabCourse/Showcase/Tidal Eye"
                 return float3(bead*p*.039,shine*bead);
             }
             #include "TradeWind/GroveFinish.hlsl"
-            // Reconstruct high-contrast edges along their local tangent.
-            float3 riverResolve(float2 uv)
-            {
-                float2 h=_Pixel.xy*.67;
-                float3 m=tex2D(_Page,uv).rgb;
-                float a=dark(tex2D(_Page,uv-h).rgb);
-                float b=dark(tex2D(_Page,uv+float2(h.x,-h.y)).rgb);
-                float c=dark(tex2D(_Page,uv+float2(-h.x,h.y)).rgb);
-                float d=dark(tex2D(_Page,uv+h).rgb);
-                float low=min(dark(m),min(min(a,b),min(c,d)));
-                float high=max(dark(m),max(max(a,b),max(c,d)));
-                float2 dir=float2(c+d-a-b,a+c-b-d);
-                dir=clamp(dir/(min(abs(dir.x),abs(dir.y))+.055),-4.,4.)*_Pixel.xy;
-                float3 nearLine=.5*(tex2D(_Page,uv-dir*.167).rgb+tex2D(_Page,uv+dir*.167).rgb);
-                float3 longLine=.5*nearLine+.25*(tex2D(_Page,uv-dir*.5).rgb+tex2D(_Page,uv+dir*.5).rgb);
-                float y=dark(longLine);
-                return lerp(m,(y<low || y>high)?nearLine:longLine,smoothstep(.055,.19,high-low)*.88);
-            }
             float4 frag(Varyings i):SV_Target
             {
                 float2 uv=i.uv;
-                [branch] if(_HighRiver>.5)
-                {
-                    float3 river=riverResolve(uv);
-                    #if !defined(UNITY_COLORSPACE_GAMMA)
-                        river=SRGBToLinear(river);
-                    #endif
-                    return float4(river,1);
-                }
                 [branch] if(_Rush.x>.5)return grovePrint(uv);
                 float wet=saturate(max(_SprayFilm,.8*_Squall.y*_Squall.x))*(1.-_Dive.y);
                 float3 bead=0;

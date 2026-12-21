@@ -70,12 +70,6 @@ namespace ShaderLabCourse.Showcase.TradeWind
             return clip;
         }
 
-        public void Suspend(bool suspend)
-        {
-            foreach(var track in new[]{melody,current,brass,effects})
-                if(suspend)track.Pause(); else track.UnPause();
-        }
-
         public void Mix(TideJourney game,Voyage voyage,bool paused,float dt,TideAction action,SunRun run=null)
         {
             if(Input.GetKeyDown(KeyCode.K) || action==TideAction.Sound)

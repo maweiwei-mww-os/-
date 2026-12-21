@@ -57,91 +57,6 @@ namespace ShaderLabCourse.Showcase.TradeWind
             return clip;
         }
 
-        // CC0 recordings by Joseph SARDIN. Separate catches from the lighter
-        // drips on lift so a reversal or a short stroke never sounds like a full pull.
-        // https://bigsoundbank.com/rowing-quickly-s1513.html
-        // https://bigsoundbank.com/rowing-slowly-s1514.html
-        // https://bigsoundbank.com/small-stream-4-s1354.html
-        const int Variants=6;
-        readonly System.Random foley=new System.Random(7294);
-        readonly AudioClip[] oars=new AudioClip[2*Variants];
-        readonly AudioSource[] blades=new AudioSource[4];
-        readonly float[] retrigger=new float[4];
-        readonly int[] previous={-1,-1},beforePrevious={-1,-1};
-        AudioSource current;
-        bool onRiver;
-
-        static AudioClip RiverClip(string name)
-        {
-            var clip=Resources.Load<AudioClip>("TradeWindOars/"+name);
-            if(!clip) Debug.LogWarning("High River / missing water sound "+name);
-            return clip;
-        }
-
-        void StartRiver()
-        {
-            // The scene owns the sources. Imported clips belong to Resources,
-            // so they must not be destroyed with the synthesised ocean clips.
-            if(!current)
-            {
-                current=Voice(RiverClip("Current"),true);
-                for(int n=0;n<Variants;n++)
-                {
-                    oars[n]=RiverClip("Catch"+(n+1));
-                    oars[n+Variants]=RiverClip("Lift"+(n+1));
-                }
-                for(int i=0;i<blades.Length;i++)blades[i]=Voice(null,false);
-            }
-            System.Array.Clear(retrigger,0,retrigger.Length);
-            if(current.clip)current.Play();
-        }
-
-        public void River(float dt,bool audible,float speed,float yaw,float distance)
-        {
-            if(disposed || !bus)return;
-            SetPlaying(audible,river:true);
-            if(!playing)return;
-            clock+=dt;
-            float speed01=Clamp01(Abs(speed)*.12f);
-            float follow=1-Exp(-dt*5);
-            float near=InverseLerp(25,7,distance);
-            float pan=Cos(yaw*Deg2Rad)*Lerp(.18f,.62f,near);
-            for(int i=0;i<blades.Length;i++)
-            {
-                retrigger[i]-=dt;
-                blades[i].panStereo=(i%2==0?-pan:pan);
-                blades[i].volume=Lerp(.49f,1,near);
-            }
-            // A quiet flow stays under the hull at rest. The wake builds with
-            // real boat speed and persists when the rower stops pulling.
-            float wash=(.066f+.114f*speed01)*(.91f+.09f*Sin(clock*1.27f));
-            current.volume=Lerp(current.volume,wash,follow);
-            current.pitch=Lerp(.71f,.97f,speed01);
-            wind.volume=Lerp(wind.volume,.018f+.007f*Sin(clock*.48f),follow);
-            wind.pitch=.73f+.063f*Sin(clock*.52f);
-        }
-
-        // One voice per blade per contact edge. Lifting a blade leaves the
-        // bubbles from the catch audible and does not retune the other blade.
-        public void Oar(float strength,float side,bool entry)
-        {
-            if(disposed || !playing || !onRiver)return;
-            int edge=entry?0:1, slot=2*edge+(side>0?1:0);
-            if(retrigger[slot]>0)return;
-            retrigger[slot]=.24f;
-            int take;
-            do take=foley.Next(Variants);
-            while(take==previous[edge] || take==beforePrevious[edge]);
-            beforePrevious[edge]=previous[edge];
-            previous[edge]=take;
-            var clip=oars[edge*Variants+take];
-            if(!clip)return;
-            var voice=blades[slot];
-            float force=Clamp01(strength);
-            voice.pitch=Lerp(.9f,1.01f,force)+.068f*((float)foley.NextDouble()-.5f);
-            voice.PlayOneShot(clip,(entry?.362f:.242f)*Sqrt(force));
-        }
-
         // Low, middle and upper bands of independent noise in each ear.
         // Rain adds irregular impacts on the deck, rather than raising the wind bed.
         AudioClip Bed(Layer layer,float seconds)
@@ -232,18 +147,12 @@ namespace ShaderLabCourse.Showcase.TradeWind
             signals.PlayOneShot(cues[id],id==3?.29f:id==4?.25f:.19f);
         }
 
-        void SetPlaying(bool value,bool land=false,bool river=false)
+        void SetPlaying(bool value,bool land=false)
         {
-            if(playing==value && (!value || (land==onLand && river==onRiver))) return;
+            if(playing==value && (!value || land==onLand)) return;
             if(playing)
             {
                 if(onLand) StopCanyon();
-                if(onRiver)
-                {
-                    current.Stop();
-                    current.volume=0;
-                    foreach(var blade in blades)blade.Stop();
-                }
                 swell.Stop();
                 wind.Stop();
                 rainfall.Stop();
@@ -254,11 +163,9 @@ namespace ShaderLabCourse.Showcase.TradeWind
             }
             playing=value;
             onLand=land;
-            onRiver=river;
             if(!playing) return;
             wind.Play();
             if(onLand) StartCanyon();
-            else if(onRiver) StartRiver();
             else { swell.Play(); rainfall.Play(); }
         }
 

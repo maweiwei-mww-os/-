@@ -1,31 +1,6 @@
-# 追风号 · 花溪渡
+# 追风号 · 逐日裂谷
 
-在 Unity 打开本目录的 `TidalEye.unity`，按 Play 后点一下 Game 画面。Windows 试玩版位于 `output/TradeWind/Orchard/TradeWind.exe`。出发时先看左前方的天鹅和花树，沿河前进后向右转动镜头，能看见水磨坊与河岸村舍。全程由玩家划船，河段长约 1.6 公里，抵达尽头可掉头返航。村舍与栈桥是环境景观，此处不能下船。
-
-| 河谷操作 | 效果 |
-|---|---|
-| W / S、A / D | 前进或倒船，左转或右转。方向键也可用 |
-| 左 Shift + W | 加速 |
-| 鼠标拖动、滚轮 | 环视和变焦 |
-| C | 切换船尾、近水和远景三种跟随镜头 |
-| Y | 循环切换沿途变化、雨后阴天和云隙日照，光照会逐渐过渡 |
-| P 或 Esc | 暂停或继续航行。暂停后仍可调整机位 |
-| K、H、R | 切换声音、切换操作提示、回到出发点 |
-| F8 | 回到上次的裂谷或海湾，再按一次返回河谷。观景、过场和解谜时先返回自由行动 |
-
-河谷沿用场景里的 URP 相机、体积云噪声、环境音和输出画布。地形、河岸、水磨坊和木舟分别见 `TradeWind/RiverValley.cs`、`RiverBank.cs`、`RiverVillage.cs`、`RiverShip.cs`。`RiverGarden` 负责花树、花丛与飘落的花瓣，`RiverWildlife` 负责游禽和睡莲。在 `HighRiver.cs` 的 `DrawRiver` 中可以跟踪山谷静态阴影、船体动态阴影、云层、倒影与主画面的绘制顺序。`HighRiver.hlsl` 计算岩层、湿痕、积雪和光照。`RiverRowing.hlsl` 以桨架为支点解算双桨和双臂。更改桨长、桨架位置或动作角度时，同步调整 `RiverShip.Blade`，让 `RiverWater.hlsl` 的涡流与 `SeaSound.Oar` 的水声继续对准桨叶。
-
-配乐《花溪渡》由 `Tools/TradeWindScore/River.cjs` 合成，设置环境变量 `TRADEWIND_CUE=orchard` 即可生成约 87 秒的春日循环曲。材质和环境贴图在 `TradeWind/Resources/TradeWind`，以 [Poly Haven 的 CC0 资源](https://polyhaven.com/license)为基础。工程使用 [Cliff Side](https://polyhaven.com/a/cliff_side) 的色彩与法线做岩壁，[Aerial Grass Rock](https://polyhaven.com/a/aerial_grass_rock) 做草坡，[Rock Ground 02](https://polyhaven.com/a/rock_ground_02) 做冲积滩，[Rough Wood](https://polyhaven.com/a/rough_wood) 做木材，[Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) 做高空底色。贴图和乐曲由 Git LFS 管理，首次检出请确保已拉取大文件。
-
-地形数据保留原坐标，`RiverSite` 负责 X 轴反射。航道、村庄、花园和游禽使用航行坐标。两岸距离写入一维纹理，水面着色器据此估算浅滩深度。水车轮轴和天鹅的实时位置同时传给水面，用于生成局部泡沫和尾波。`RiverContact.Step` 通过船身矩阵分别求取左右桨的浸水区间，记录水面划痕和飞溅时刻，并在入水和出水时触发声音。水位取平均水面，细碎风浪和翻起的水幕在 GPU 端表现。
-
-石墙使用 [Castle Wall Slates](https://polyhaven.com/a/castle_wall_slates)，旅人衣料使用 [Poly Wool Herringbone](https://polyhaven.com/a/poly_wool_herringbone)。岸边的岩块来自 Rico Cilliers 的 [Boulder 01](https://polyhaven.com/a/boulder_01)。三者均依照 [Poly Haven CC0](https://polyhaven.com/license) 使用。可根据 `Tools/TradeWindTests/RiverOutcrops.cjs` 的文件头重新生成三级岩石网格。
-
-河谷采用 Joseph SARDIN 在 BigSoundBank 发布的 CC0 拟音录音 [Rowing Quickly](https://bigsoundbank.com/rowing-quickly-s1513.html)、[Rowing Slowly](https://bigsoundbank.com/rowing-slowly-s1514.html) 与 [Small Stream 4](https://bigsoundbank.com/small-stream-4-s1354.html)。入水和提桨分别使用六个片段，左右桨独立触发，岸边水流随船速变化。
-
-## 回到原航程
-
-在河谷按 **F8**，或直接用 `-classic` 启动。也可以在组件中取消 **Start On River**。原来的第五章对所有存档开放。开场停在风蚀原，可以按 **F** 下板探索，或直接按住 **W** 出发。按 **P** 查看操作。两个场景的航行状态在切换时保留，河谷不写入章节进度。
+在 Unity 打开本目录的 `TidalEye.unity`，按 Play 后点一下 Game 画面。Windows 试玩版在 `output/TradeWind/WhaleSong/TradeWind.exe`。第五章对所有存档开放。开场停在风蚀原，可以按 **F** 下板探索，或直接按住 **W** 出发。按 **P** 查看操作。
 
 ## 夜航鲸歌
 
