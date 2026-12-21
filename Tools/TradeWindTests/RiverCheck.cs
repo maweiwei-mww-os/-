@@ -101,7 +101,9 @@ namespace ShaderLabCourse.Showcase
             Frame("Recovery");
             orbitYaw=159;Frame("Traveller");
             SetRiverLens(2);clearing=1;Frame("Orchard");
-            for(int j=0;j<730;j++)SailRiver(.033f,1,0,false);
+            for(int j=0;j<185;j++)SailRiver(.033f,1,0,false);
+            SetRiverLens(1);orbitYaw=115;Frame("Landing");
+            for(int j=0;j<545;j++)SailRiver(.033f,1,0,false);
             SetRiverLens(2);orbitYaw=32;Frame("Crossing");
             SetRiverLens(0);Frame("Reach");
             for(int j=0;j<1000;j++)SailRiver(.033f,1,0,true);

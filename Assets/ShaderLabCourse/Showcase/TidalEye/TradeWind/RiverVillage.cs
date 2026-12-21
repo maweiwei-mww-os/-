@@ -63,6 +63,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
             Cottage(124,21.42f,.76f,9.72f,9.91f,2,5.27f,Chalk,Tile,Blue);
             Cottage(141,22.33f,1.09f,9.81f,10.42f,2,4.94f,Plaster,Tile,Blue);
             Cottage(185,25.21f,.85f,13.88f,10.05f,1,5.19f,Plaster,Tile,Green);
+            DownstreamLanding();
             houses=data.Bake("Linden Ford / mill quarter");
             data=null;
         }
@@ -520,6 +521,39 @@ namespace ShaderLabCourse.Showcase.TradeWind
             V vane=crown+9.8f*Y;
             Rod(vane+1.09f*x,vane-1.09f*x,.054f,Iron);
             Face(vane+.24f*x,vane+1.12f*x+.46f*Y,vane+.84f*x,vane+1.12f*x-.46f*Y,brass);
+        }
+        // Rounding the mill reveals the shaded grain entrance. Build after
+        // the cottages so their seeded wood, shutters and flowers stay fixed.
+        void DownstreamLanding()
+        {
+            V along=-axis,outward=lateral;
+            V wall=bank+axis*(2.18f+5.6f)+6.9f*outward+2.17f*Y;
+            Facade(wall,along,11.2f,3,3,Blue);
+            V deck=wall-.104f*Y;
+            for(int i=-14;i<=14;i++)
+                Box(deck+along*(i*.271f)+outward*1.19f,.26f*along,.16f*Y,
+                    R(2.34f,2.44f)*outward,Tint(Larch,R(.73f,1.12f)));
+            Box(deck+outward*2.28f-.178f*Y,8.08f*along,.29f*Y,.23f*outward,Sill);
+            for(int k=-3;k<=3;k+=2)
+            {
+                V post=deck+along*(1.24f*k);
+                Box(post+outward*2.27f-Y*1.33f,.255f*along,Y*2.78f,.251f*outward,Oak);
+                Beam(post+Y*.02f+outward*.33f,post-Y*1.57f+outward*2.27f,along,.197f,.181f,Oak);
+                if(Abs(k)==3)
+                {
+                    Box(post+outward*2.27f+1.45f*Y,.183f*along,Y*2.98f,.192f*outward,Oak);
+                    Beam(post+Y*2.21f+outward*2.27f,post+Y*3.12f+outward*1.22f,along,.147f,.15f,Larch);
+                }
+            }
+            Box(deck+2.27f*outward+Y*2.92f,7.91f*along,.201f*Y,.19f*outward,Oak);
+            Box(deck+Y*3.16f+1.28f*outward,8.32f*along,.15f*Y,2.91f*outward-.63f*Y,Slate);
+            for(int k=-6;k<=6;k++)
+                Box(deck+Y*3.23f+1.28f*outward+.661f*k*along,.043f*along,.084f*Y,2.93f*outward-.63f*Y,Iron);
+            for(int k=0;k<5;k++)
+            {
+                V pos=deck+along*(k<3?-2.72f+.89f*k:1.89f+.78f*(k-3));
+                Cask(pos+outward*R(.67f,1.34f)+Y*.08f,R(.31f,.41f));
+            }
         }
         void Mill()
         {
