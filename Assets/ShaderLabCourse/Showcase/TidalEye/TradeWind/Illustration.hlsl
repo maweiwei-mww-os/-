@@ -14,6 +14,8 @@ float4 _Hall, _Valve; // chapter and tide; current tile's wetness, focus, seal a
 float4 _Loom, _Spindle, _Weft, _Landfall, _Needle;
 float4 _Pickup; // age, reserved, golden sail, helm view
 float4 _Runner, _Pounce; // foot height and attack centre are in common world space
+float4 _Song, _Leap; // enabled, phase in seconds, radiance, clock / arc origin XZ
+float4 _SongRings[5]; // xz, radius (whale) or birth time (touch), amplitude
 
 float3 _Eye, _Sun, _Right, _Up, _Forward;
 float4x4 _Film, _LightFilm;
@@ -513,6 +515,7 @@ float starPlate(float2 p,float threshold,float radius)
     float sparkle=.73+.27*sin(id*389.+_Wind.x*1.97);
     return step(threshold,id)*sparkle*exp2(-distance2/(diam*diam));
 }
+#include "NightLight.hlsl"
 float3 nightDome(float3 ray,float3 disk,float radius,float2 tangent,float az)
 {
     float y=ray.y;
@@ -599,7 +602,8 @@ float4 firmament(Canvas i):SV_Target
     float corona=1.-smoothstep(sunSize*.91,sunSize*1.08,radius);
     float3 sun=lerp(float3(1.16,1.074,.856),float3(1.126,.806,.388),d);
     sky=lerp(sky,sun,corona);
-    if(night>.001)sky=lerp(sky,nightDome(ray,sunRay,radius,tangent,atan2(ray.x,ray.z)),night);
+    [branch] if(_Song.x>.5)sky=moonrise(ray,radius,tangent);
+    else if(night>.001)sky=lerp(sky,nightDome(ray,sunRay,radius,tangent,atan2(ray.x,ray.z)),night);
 
     float cover=billow(v)-.194*smoothstep(.4,.94,y);
     float coverage=smoothstep(.502,.527,cover)*smoothstep(.029,.126,y);

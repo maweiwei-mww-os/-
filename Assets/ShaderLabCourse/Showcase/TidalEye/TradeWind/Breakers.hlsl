@@ -70,6 +70,15 @@ float3 offshoreField(float2 p,float t,float storm,float range)
     float channel=(1.-smoothstep(10.,26.,abs(p.x+115.)))*smoothstep(-12.,12.,p.y)*(1.-smoothstep(49.,68.,p.y));
     float harbour=(1.-smoothstep(49.,66.,abs(p.x+28.)))*smoothstep(10.,35.,p.y)*(1.-smoothstep(61.,75.,p.y));
     field*=1.-max(.64*channel,.56*harbour*storm);
+    [branch] if(_Song.x>.5)
+    {
+        [unroll] for(int k=0;k<5;k++)
+        {
+            float4 ring=_SongRings[k];
+            float radius=k<2?ring.z:4.5*(_Song.w-ring.z)+.65;
+            field+=waveImpulse(p-ring.xy,radius,k<2?.63:1.15,ring.w*(k<2?1.24:.59));
+        }
+    }
     if(_EventWave.w>0. && _EventWave.z>=0.)
         field+=waveImpulse(p-_EventWave.xy,_EventWave.z,.38,.4*_EventWave.w);
     if(_Impact.w>0. && _Impact.z>=0. && _Impact.z<2.2)
@@ -440,6 +449,8 @@ float4 breakers(Stroke i):SV_Target
     float fresnel=.02037+.97963*grazing*sqrTE(grazing*grazing);
     float4 obj=objectReflection(i.p,v,ray,distanceToEye);
     float3 env=obj.rgb+cloudLight(ray)*(1.-obj.a);
+    [branch] if(_Song.x>.5)
+        env+=polarLight(ray,0.)*(1.-obj.a)*.82;
     fresnel=saturate(fresnel+.115*obj.a*(1.-fresnel));
     float3 col=sqrt(max(0.,lerp(body*body,env*env,fresnel)));
 
@@ -450,6 +461,11 @@ float4 breakers(Stroke i):SV_Target
     float halo=exp2(-error*31.);
     float3 gold=lerp(float3(1.,.962,.74),float3(1.,.666,.254),dusk);
     gold=lerp(gold,float3(.51,.891,1.),night);
+    if(_Song.x>.5)
+    {
+        core=1.-smoothstep(.002,.014,error);
+        gold=float3(1.15,.894,.618);
+    }
     float sparkle=(core+.241*halo)*sunlit*(1.-obj.a)*(1.-trace);
     col=lerp(col,gold,saturate(sparkle));
     col+=float3(.36,.102,.018)*dusk*halo*sunlit;
@@ -538,6 +554,7 @@ float4 breakers(Stroke i):SV_Target
     }
     [branch] if(_Loom.x>.001)
         col=weaveStarSea(col,p,t,span,slope,v.xz,swell.xz+chop.zw*.35,wash.y,pulse,trace);
+    [branch] if(_Song.x>.5)col=songWater(col,p,ray,peak,wash.y,chop.z,lace.y,span);
     col=lerp(col,distantWater(-v),seaVeil(distanceToEye,i.p.y));
     return float4(col,-distanceToEye);
 }

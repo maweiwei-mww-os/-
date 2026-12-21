@@ -48,7 +48,7 @@ namespace ShaderLabCourse.Showcase
             flight.Shot(0,1);
             atmosphere=new GallerySky();
             clock=0;touring=hold=false;
-            watchingClouds=false;
+            watch=Watch.None;
             bool live=Application.IsPlaying(gameObject);
             session=new SailingSession(transform,live);
             if(!live)return;
@@ -61,6 +61,7 @@ namespace ShaderLabCourse.Showcase
             }
             lastWeather=(int)weather;
             session.voyage.Weather.Select(lastWeather);
+            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-whalesong")>=0)ToggleSong();
         }
 
         void Init(bool ocean=true)
@@ -84,7 +85,7 @@ namespace ShaderLabCourse.Showcase
         void OnGUI()
         {
             if(!Application.IsPlaying(gameObject) || session==null)return;
-            if(OnLand && !watchingClouds)
+            if(OnLand && watch==Watch.None)
             {
                 if(Event.current.type==EventType.Repaint)session.panel.DrawSun(Run,recordSun,session.score,PortraitView);
                 return;
@@ -92,8 +93,8 @@ namespace ShaderLabCourse.Showcase
             if(touring)
             {
                 flight.PointerEvent(Event.current);
-                if(Event.current.type==EventType.Repaint && (watchingClouds?!hideCloudKeys:clock<4))
-                    session.panel.TourHint(watchingClouds);
+                if(Event.current.type==EventType.Repaint && (watch!=Watch.None?!hideCloudKeys:clock<4))
+                    session.panel.TourHint(watchingClouds,WatchingSong,hold);
                 return;
             }
             if(Event.current.type!=EventType.Repaint)return;
@@ -124,12 +125,15 @@ namespace ShaderLabCourse.Showcase
             if(!Application.IsPlaying(gameObject)){RenderAt(stillTime,view.aspect);return;}
             float dt=Min(.1f,Time.captureDeltaTime>0?Time.captureDeltaTime:Time.unscaledDeltaTime);
             session.score.Volume=music;
-            bool cloudKey=Input.GetKeyDown(KeyCode.N);
-            if(watchingClouds ? cloudKey || Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.F9)
-                : !touring && session.CanTour && cloudKey)
+            if(watch!=Watch.None && (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.F9)))
             {
-                ToggleCloudView();
+                SetWatch(Watch.None);
                 return;
+            }
+            if(watch!=Watch.None || (!touring && session.CanTour))
+            {
+                if(Input.GetKeyDown(KeyCode.J)){ToggleSong();return;}
+                if(Input.GetKeyDown(KeyCode.N)){ToggleCloudView();return;}
             }
             if(!touring && UpdateDawn(dt))return;
             if((Input.GetKeyDown(KeyCode.F9) && (touring || session.CanTour)) || (touring && Input.GetKeyDown(KeyCode.Escape)))
@@ -137,18 +141,20 @@ namespace ShaderLabCourse.Showcase
                 SwitchCamera();
                 return;
             }
-            if(!session.journey.Active && Input.GetKeyDown(KeyCode.T))
+            if(!WatchingSong && !session.journey.Active && Input.GetKeyDown(KeyCode.T))
                 lighting=(LightSetting)(((int)lighting+1)%4);
             if(touring)
             {
                 if(Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.P))hold=!hold;
-                if(Input.GetKeyDown(KeyCode.Y))weather=(WeatherSetting)(((int)weather+1)%5);
+                if(!WatchingSong && Input.GetKeyDown(KeyCode.Y))weather=(WeatherSetting)(((int)weather+1)%5);
                 if(!hold)clock+=dt*speed;
                 if(watchingClouds && Input.GetKeyDown(KeyCode.C))NextCloudView();
-                if(watchingClouds && Input.GetKeyDown(KeyCode.H))hideCloudKeys=!hideCloudKeys;
-                flight.Control(clock,dt,watchingClouds);
+                if(watch!=Watch.None && Input.GetKeyDown(KeyCode.H))hideCloudKeys=!hideCloudKeys;
+                if(WatchingSong)song.Navigate(flight,ref clock,ref hold,dt,view.aspect);
+                else flight.Control(clock,dt,watchingClouds);
                 Draw(clock,view.aspect,dt,false,true);
                 session.TourSound(dt,atmosphere.Squall,world.Wind.y*12,hold);
+                song?.Sound(clock,session.score.Muted?0:music,hold);
                 return;
             }
             var climate=session.voyage.Weather;
@@ -212,7 +218,8 @@ namespace ShaderLabCourse.Showcase
             atmosphere.LightMode=weaving && lighting==LightSetting.Cycle?3:(int)lighting;
             atmosphere.WeatherMode=(int)weather;
             if(!inside)atmosphere.Evaluate(t,dt,look,instant);
-            if(tour)flight.Trail(t);
+            if(WatchingSong)song.Pose(t,atmosphere,flight.Wake);
+            else if(tour)flight.Trail(t);
             else if(atSea)
             {
                 var sea=voyage.Weather;
@@ -220,7 +227,7 @@ namespace ShaderLabCourse.Showcase
                 atmosphere.Squall=new Vector4(sea.Storm,sea.Rain,sea.Mist,sea.Flash);
                 atmosphere.Breeze=new Vector4(voyage.Wind.x,voyage.Wind.y,sea.Gust,sea.Bolt);
             }
-            if(!inside)world.Arrange(t,atmosphere,play);
+            if(!inside)world.Arrange(t,atmosphere,play,song);
             var wind=inside?new Vector4(journey.Clock,0,0,journey.Chapter==1?1:0):world.Wind;
             float half=Tan(.5f*lens*Deg2Rad);
             bool reefVisible=atSea && !crossing.InShot && eye.y<63;
@@ -248,6 +255,8 @@ namespace ShaderLabCourse.Showcase
             void Common(MaterialPropertyBlock target)
             {
                 atmosphere.Apply(target);
+                if(WatchingSong)song.Bind(target);
+                else target.SetVector("_Song",Vector4.zero);
                 if(inside)
                 {
                     target.SetVector("_Squall",Vector4.zero);
@@ -296,6 +305,7 @@ namespace ShaderLabCourse.Showcase
             {
                 if(inside)world.RenderRoom(stage,index,pass,cmd,sky);
                 else world.RenderObjects(index,pass,cmd,sky);
+                song?.DrawBody(cmd,sky,pass,index);
             }
             cmd.SetRenderTarget(shadows);
             cmd.ClearRenderTarget(true,true,SystemInfo.usesReversedZBuffer?Color.black:Color.white);
@@ -322,6 +332,7 @@ namespace ShaderLabCourse.Showcase
             Stamp(world.Sea,inside?id:Matrix4x4.Translate(centre),4);
             if(!inside && world.Wind.y>.05f && wet<.98f)Stamp(world.Spray,world.Wash,3);
             if(reefVisible && eye.y<1.3f)reef.Air(cmd,sky,pass);
+            song?.Spray(cmd,sky,pass);
 
             Vector4 sunClip=vp*new Vector4(disk.x,disk.y,disk.z,0);
             float inv=.5f/Max(.0001f,sunClip.w);
@@ -410,6 +421,7 @@ namespace ShaderLabCourse.Showcase
             world?.Dispose();world=null;
             reef?.Dispose();reef=null;
             ReleaseClouds();
+            song?.Dispose();song=null;watch=Watch.None;
             Free(waterColour);waterColour=null;
             cmd?.Release();cmd=null;
             Free(sky);Free(noise);Free(page);Free(reflection);Free(shadows);Free(veil);Free(scratch);

@@ -159,7 +159,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 escort?"避开涡心，护送幼鲸进入灯塔旁的金色水域":
                 !r.Located?"按 E 寻找幼鲸    ·    M 海图":r.Won?"T  切换光照     Y  天气     H  隐藏界面":"跟着蓝光靠近幼鲸    ·    空格借风";
             if(route.Seeking)tip="A D 掌舵    S 收帆    V 下潜    E 引鲸    M 选章    F9 观景";
-            tip+="    N 观云    B 逐日裂谷";
+            tip+="    J 夜航鲸歌    N 观云    B 逐日裂谷";
             Text(width*.5f,height-25,tip,18,Cream);
             if(!route.Seeking && r.NoticeLeft>0)Caption(r.Notice,66,true);
         }

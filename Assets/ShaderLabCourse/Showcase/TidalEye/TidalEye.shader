@@ -30,6 +30,7 @@ Shader "ShaderLabCourse/Showcase/Tidal Eye"
             float3 _Eye, _Right, _Up, _Forward;
             sampler2D _Veil;
             float4 _Vista;
+            float4 _Song;
             float _Postcard, _SprayFilm;
             float4 _Hall;
             float _Iris, _Bars;
@@ -174,8 +175,8 @@ Shader "ShaderLabCourse/Showcase/Tidal Eye"
                 if(_AboveDeck>.5)edge*=smoothstep(.04,.83,tex2Dlod(_CloudView,float4(uv,0,0)).a);
                 float3 key=lerp(float3(.044,.058,.155),float3(.23,.112,.167),_Wind.w*.48);
                 float tone=dark(c);
-                c=printScreen(c,key,xy,tone,(.22-.085*water)*(1.-.61*_Dive.y));
-                c=lerp(c,lerp(key,c,.084),saturate(edge)*.85);
+                if(_Song.x<.5)c=printScreen(c,key,xy,tone,(.22-.085*water)*(1.-.61*_Dive.y));
+                c=lerp(c,lerp(key,c,.084),saturate(edge)*(_Song.x>.5?.24:.85));
                 c+=_Patina*((rnd(floor(xy))-.5)*.089+(tooth-.5)*.041)*.5;
                 float2 corner=uv-.5;
                 c*=1.02-.236*dot(corner,corner);
@@ -186,10 +187,16 @@ Shader "ShaderLabCourse/Showcase/Tidal Eye"
                 float3 scatter=light.a*tint*(.31+.19*_Wind.w);
                 float3 bloom=light.rgb*(.21+.33*_Vista.x+.18*_Wind.w);
                 c+=max(0.,1.-c)*scatter;
-                c+=bloom*(1.-.61*c);
+                c+=bloom*max(0.,1.-.61*c);
                 // Gentle film shoulder and cool bounced skylight.
                 c+=float3(.003,.016,.019)*(1.-smoothstep(.0,.5,tone));
+                if(_Song.x>.5)c=min(c,1.46);
                 c=lerp(c,c*c*(3.-2.*c),.086);
+                if(_Song.x>.5)
+                {
+                    c=max(0.,c)+float3(.004,.003,.015);
+                    c=lerp(c,1.-exp2(-2.3*c),smoothstep(.73,1.37,c));
+                }
                 if(_Squall.y>.002 && _Hall.x<.5 && _Dive.y<1.)c=lerp(rainPass(c,uv,abs(m.a)),c,_Dive.y);
                 // Ink the chart after atmospheric colour so bearings stay
                 // readable through fog and lightning. The iris covers both.

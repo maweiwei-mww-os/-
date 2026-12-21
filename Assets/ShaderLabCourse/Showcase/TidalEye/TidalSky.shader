@@ -238,6 +238,46 @@ Shader "Hidden/ShaderLabCourse/TidalEye/Firmament"
             #pragma fragment cloudComposite
             ENDHLSL
         }
+        Pass
+        {
+            Name "Leviathan silhouette"
+            ZTest LEqual ZWrite On
+            HLSLPROGRAM
+            #include "TradeWind/WhaleSkin.hlsl"
+            #pragma vertex whaleSun
+            #pragma fragment sunFrag
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Leviathan mirror"
+            ZTest LEqual ZWrite On
+            HLSLPROGRAM
+            #include "TradeWind/WhaleSkin.hlsl"
+            #pragma vertex whaleMirror
+            #pragma fragment whaleGlass
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Leviathan skin"
+            ZTest LEqual ZWrite On
+            HLSLPROGRAM
+            #include "TradeWind/WhaleSkin.hlsl"
+            #pragma vertex whaleVert
+            #pragma fragment whaleFrag
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Breach"
+            ZTest LEqual ZWrite Off Blend One OneMinusSrcAlpha ColorMask RGB
+            HLSLPROGRAM
+            #include "TradeWind/BreachSpray.hlsl"
+            #pragma vertex breachVert
+            #pragma fragment breachFrag
+            ENDHLSL
+        }
     }
     Fallback Off
 }

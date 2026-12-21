@@ -133,6 +133,24 @@ public sealed class VoyageCheck : MonoBehaviour
         float landTime=sun.Time,seaTime=state.Clock;
         var savedLight=scene.lighting;
         var savedWeather=scene.weather;
+        scene.ToggleSong();
+        Expect(scene.WatchingSong && scene.lighting==TidalEye.LightSetting.Night,"song starts in moonlight");
+        var flags=BindingFlags.Instance|BindingFlags.NonPublic;
+        var song=(NightPassage)typeof(TidalEye).GetField("song",flags).GetValue(scene);
+        var camera=(GalleryFlight)typeof(TidalEye).GetField("flight",flags).GetValue(scene);
+        var time=typeof(TidalEye).GetField("clock",flags);
+        time.SetValue(scene,7.33f);
+        yield return Shot("Song-Arc",5);
+        Expect(!song.Ping(camera,new Vector2(.5f,.96f),16f/9,7.5f),"skip the sky");
+        Expect(song.Ping(camera,new Vector2(.5f,.12f),16f/9,7.5f),"touch the sea");
+        song.ChangeLens(camera);
+        yield return Shot("Song-Near",3);
+        song.ChangeLens(camera);
+        time.SetValue(scene,11.67f);
+        yield return Shot("Song-Impact",4);
+        scene.ToggleSong();
+        Expect(!scene.WatchingSong && scene.OnLand && sun.Time==landTime && state.Clock==seaTime &&
+            scene.lighting==savedLight && scene.weather==savedWeather,"song restores landscape");
         scene.ToggleCloudView();
         yield return Shot("Clouds-Harbour",7);
         Expect(scene.WatchingClouds && scene.CloudsReady,"volumetric cloud resources");
@@ -246,7 +264,10 @@ public sealed class VoyageCheck : MonoBehaviour
         yield return Shot("01-Port",78);
         Expect(state.CanTour && v.Position==start && v.Speed==0,"manual start");
         float oldClock=state.Clock;
+        scene.ToggleSong();
+        yield return Shot("Song-Harbour",3);
         scene.ToggleCloudView();
+        Expect(!scene.WatchingSong && scene.WatchingClouds,"change from whale to clouds");
         scene.weather=TidalEye.WeatherSetting.Thunder;
         scene.lighting=TidalEye.LightSetting.Night;
         yield return Shot("Clouds-Squall",64);

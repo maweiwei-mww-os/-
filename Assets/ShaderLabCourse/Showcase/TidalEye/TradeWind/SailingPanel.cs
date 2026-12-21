@@ -160,7 +160,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
             Text(c,y,message,22,urgent?Gold:Cream);
             Rule(c,y+(edge==0?31:-31),226);
         }
-        public void TourHint(bool clouds=false)
+        public void TourHint(bool clouds=false,bool song=false,bool held=false)
         {
             scale=TideOverlay.Scale;
             if(scale<=0)return;
@@ -170,7 +170,15 @@ namespace ShaderLabCourse.Showcase.TradeWind
             alpha=1;
             wash=Wash[0];
             var previous=GUI.color;
-            Caption(clouds?"C  换高度    拖动  环视    WASD  飞行    Q E  升降    T  昼夜    Y  天气    空格  定格    H  隐藏    N  返回":
+            if(song)
+            {
+                float mid=width*.5f;
+                Shadow(mid,height,-764,-156,.94f);Shadow(mid,height,764,-156,.94f);
+                Text(mid,height-61,held?"夜 航 鲸 歌    /    时 间 静 止":"夜 航 鲸 歌",23,Gold,title);
+                Text(mid,height-28,held?"空格  继续      C  换镜      拖动  环视      WASD  飞行      Q E  升降      H  隐藏      J  返回":
+                    "点海面  唤潮      C  换镜      WASD  飞行      空格  定格      R  重播      H  隐藏      J  返回",19,Cream);
+            }
+            else Caption(clouds?"C  换高度    拖动  环视    WASD  飞行    Q E  升降    T  昼夜    Y  天气    空格  定格    H  隐藏    N  返回":
                 "自动运镜     ·     拖动鼠标自由取景     ·     F9  返回帆船",height-56);
             GUI.color=previous;
         }

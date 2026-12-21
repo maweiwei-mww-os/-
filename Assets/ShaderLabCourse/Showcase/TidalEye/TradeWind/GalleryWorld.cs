@@ -65,7 +65,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
             return SeaSwell.Height(x,z,t,storm)*(1-.64f*shelter);
         }
 
-        public void Arrange(float t,GallerySky sky,SailingSession play)
+        public void Arrange(float t,GallerySky sky,SailingSession play,NightPassage song=null)
         {
             Items.Clear();
             var id=Matrix4x4.identity;
@@ -80,7 +80,13 @@ namespace ShaderLabCourse.Showcase.TradeWind
             var mission=weaving?null:voyage?.Rescue;
             V p,dir;
             float speed;
-            if(voyage==null)
+            if(song!=null)
+            {
+                p=song.Ship;
+                dir=song.Velocity.normalized;
+                speed=song.Velocity.magnitude;
+            }
+            else if(voyage==null)
             {
                 p=GalleryFlight.Ship(t);
                 V velocity=GalleryFlight.Velocity(t);
@@ -100,6 +106,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
             {
                 float x=p.x+dir.x*forward-dir.z*side,z=p.z+dir.z*forward+dir.x*side;
                 float h=SeaSwell.Surface(x,z,t,storm,sky.Breeze,wave,impact);
+                if(song!=null)h+=song.Surge(x,z);
                 if(mission?.Phase==RescueStep.Home)h+=SeaSwell.EddyHeight(x,z,mission.EddyA,mission.EddyB)*(1-.85f*mission.EddyEase);
                 return h;
             }
@@ -122,6 +129,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
             Wind=new Vector4(t,speed/12,voyage?.Rudder??0,sky.Vista.y);
             pigment=2;
             append(littoral.Growth,id);
+            if(song!=null)return;
             pigment=0;
             littoral.Draw(t,sky,p,wave,impact,speed,append);
             flyers.Draw(t,storm,append,wave);

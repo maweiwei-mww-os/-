@@ -100,6 +100,7 @@ float4 cloudMarch(Canvas i):SV_Target
     float3 rgb=0.;
     float tr=1.;
     float extinction=.136+.037*storm;
+    if(_Song.x>.5)extinction*=.68*smoothstep(.066,.19,1.-match)+.035;
     float lod=clamp(log2(max(1.,stride*.112)),0.,1.35);
     [loop] for(int j=0;j<(int)count;j++,d+=stride)
     {

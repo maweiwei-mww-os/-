@@ -132,7 +132,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
             Look=ease>=1?look:Quaternion.Slerp(oldLook,look,f);
             Lens=Lerp(oldLens,k.Lens,f);
         }
-        public void Control(float time,float dt,bool clouds=false)
+        public void Control(float time,float dt,bool clouds=false,bool tracking=false)
         {
             var turn=pan*(128f/Max(1,Screen.height));
             pan=Vector2.zero;
@@ -149,14 +149,14 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 Free=false;oldEye=Eye;oldLook=Look;oldLens=Lens;ease=0;
                 return;
             }
-            if(!Free && (x!=0 || y!=0 || z!=0 || turn.sqrMagnitude>0 || wheel!=0 || Input.GetKeyDown(KeyCode.C)))
+            if(!Free && (x!=0 || y!=0 || z!=0 || turn.sqrMagnitude>0 || wheel!=0 || (!tracking && Input.GetKeyDown(KeyCode.C))))
             {
                 Free=true;
                 var forward=Look*V.forward;
                 yaw=Atan2(forward.x,forward.z)*Rad2Deg;
                 pitch=-Asin(Clamp(forward.y,-1,1))*Rad2Deg;
             }
-            if(!Free){Shot(time,dt);return;}
+            if(!Free){if(!tracking)Shot(time,dt);return;}
             yaw+=turn.x;
             pitch=Clamp(pitch+turn.y,-88,88);
             Look=Quaternion.Euler(pitch,yaw,0);
@@ -165,6 +165,10 @@ namespace ShaderLabCourse.Showcase.TradeWind
             if(clouds)speed*=1.74f;
             var p=Eye+V.ClampMagnitude(Look*new V(x,0,z)+V.up*y,1)*dt*speed;
             Eye=new V(Clamp(p.x,-290,287),Clamp(p.y,2.15f,clouds?241:179),Clamp(p.z,-263,285));
+        }
+        public void Follow(V eye,V aim,float lens)
+        {
+            Eye=eye;Look=Quaternion.LookRotation(aim-eye,V.up);Lens=lens;Free=false;
         }
     }
 }

@@ -21,31 +21,47 @@ namespace ShaderLabCourse.Showcase
         internal bool WatchingClouds => watchingClouds;
         const int CloudSize=96;
 
-        bool watchingClouds,hideCloudKeys;
+        enum Watch { None, Clouds, Song }
+        Watch watch;
+        bool watchingClouds => watch==Watch.Clouds;
+        bool hideCloudKeys;
         int cloudView;
         LightSetting savedLight;
         WeatherSetting savedWeather;
 
         // Leave the active voyage or canyon run intact while sightseeing.
-        internal void ToggleCloudView()
+        internal void ToggleCloudView()=>SetWatch(watchingClouds?Watch.None:Watch.Clouds);
+        internal void ToggleSong()=>SetWatch(WatchingSong?Watch.None:Watch.Song);
+        internal bool WatchingSong => watch==Watch.Song;
+        NightPassage song;
+        void SetWatch(Watch next)
         {
-            if(!watchingClouds && (touring || !session.CanTour))return;
-            watchingClouds=!watchingClouds;
-            touring=watchingClouds;
+            if(watch==Watch.None)
+            {
+                if(touring || !session.CanTour)return;
+                savedLight=lighting;savedWeather=weather;
+            }
+            song?.Dispose();song=null;
+            watch=next;
+            touring=watch!=Watch.None;
             hold=hideCloudKeys=false;
             atmosphere=new GallerySky();
-            if(watchingClouds)
+            flight=new GalleryFlight();
+            if(touring)
             {
-                savedLight=lighting;savedWeather=weather;
-                lighting=LightSetting.Sunset;weather=WeatherSetting.Clear;
+                lighting=WatchingSong?LightSetting.Night:LightSetting.Sunset;
+                weather=WeatherSetting.Clear;
                 clock=0;cloudView=0;
-                flight=new GalleryFlight();
-                flight.CloudView(cloudView);
+                if(WatchingSong)
+                {
+                    song=new NightPassage(transform,Application.isPlaying && !PreviewRun);
+                    song.Frame(flight,clock);
+                }
+                else flight.CloudView(cloudView);
             }
             else
             {
                 lighting=savedLight;weather=savedWeather;
-                flight=new GalleryFlight();
                 flight.Shot(0,1);
                 if(OnLand){DrawLand(Run);return;}
             }
@@ -99,7 +115,7 @@ namespace ShaderLabCourse.Showcase
             float bottom=Lerp(83,65,storm);
             float height=Lerp(89,114,storm);
             bool airborne=!canyon && eye.y>=bottom-3;
-            pass.SetVector("_CloudBand",new Vector4(bottom,1f/height,cloudCoverage-.5f,airborne?1:0));
+            pass.SetVector("_CloudBand",new Vector4(bottom,1f/height,cloudCoverage-.5f-(WatchingSong?.12f:0),airborne?1:0));
             pass.SetVector("_CloudMotion",new Vector4(t*cloudWind,Clamp(cloudSteps,24,80),w,h));
             // Three metres per texel. Snap the map, not the atmosphere.
             pass.SetVector("_CloudMap",new Vector4(Round(eye.x/3)*3,Round(eye.z/3)*3,1f/768,canyon?1:0));
