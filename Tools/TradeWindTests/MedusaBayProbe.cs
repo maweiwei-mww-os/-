@@ -68,13 +68,46 @@ namespace ShaderLabCourse.Showcase
             {
                 // Straight-on at zoom 1, the card spans x=452..1048. Ignore
                 // its rim and shadow so moving scenery cannot hide a frozen face.
-                var later=Frame(null,yaw,0,time:3.25f);
+                // Lock the coat at the first frame's phase. The illustration
+                // itself still has to move to satisfy this check.
+                Color32[] later;
+                try
+                {
+                    cardMaterial.SetFloat("_GlintOffset",-2f/cardMaterial.GetFloat("_GlintPeriod"));
+                    later=Frame(null,yaw,0,time:3.25f);
+                }
+                finally{cardMaterial.SetFloat("_GlintOffset",0);}
                 int face=Different(first,later,9,540,960,280,820);
                 int left=Different(first,later,9,40,370,100,900);
                 int right=Different(first,later,9,1130,1460,100,900);
                 Debug.Log($"MedusaBayCheck: {name} motion face={face} left={left} right={right}");
                 if(face<250 || left<250 || right<250)
                     throw new System.Exception("Static card or scenery: "+name);
+            }
+            int glintFaces=0,minBody=w*h,minRim=w*h;
+            void CheckGlint(string name,Color32[] first,float yaw,bool checkMatte=false)
+            {
+                // Same pose, clock, print and scene. Only the foil sweep advances.
+                var matteBase=checkMatte?Frame(null,yaw,0,false):null;
+                try
+                {
+                    cardMaterial.SetFloat("_GlintOffset",.32f);
+                    var shifted=Frame(null,yaw,0);
+                    int body=Different(first,shifted,9,540,960,280,820);
+                    // Measure the outer 16 pixels separately from the illustration.
+                    int rim=Different(first,shifted,9,452,1048,99,931)
+                           -Different(first,shifted,9,468,1032,115,915);
+                    int background=Different(first,shifted,0,0,444)+Different(first,shifted,0,1056,w)
+                                  +Different(first,shifted,0,444,1056,0,91)+Different(first,shifted,0,444,1056,939,h);
+                    if(body<200 || rim<32 || background!=0)
+                        throw new System.Exception($"Glint isolation failed on {name}: body={body} rim={rim} background={background}");
+                    if(checkMatte && Different(matteBase,Frame(null,yaw,0,false),0)!=0)
+                        throw new System.Exception("Glint visible on matte print: "+name);
+                    glintFaces++;
+                    minBody=Mathf.Min(minBody,body);
+                    minRim=Mathf.Min(minRim,rim);
+                }
+                finally{cardMaterial.SetFloat("_GlintOffset",0);}
             }
             void Hover(string name,Color32[] idle,float yaw=0)
             {
@@ -93,6 +126,43 @@ namespace ShaderLabCourse.Showcase
                     if(face<250)throw new System.Exception("No visible hover response: "+name);
                 }
                 finally{cardMaterial.SetVector("_CardTouch",previous);}
+            }
+            // Optional motion proof. Keep the camera fixed across all three
+            // views so that an automated orbit cannot stand in for a moving foil.
+            void GlintFrames()
+            {
+                const int width=480,height=672;
+                var prints=new[]{1,5,2};
+                var path=Path.GetFullPath("Frames");
+                Directory.CreateDirectory(path);
+                var view=RenderTexture.GetTemporary(width,height,0,RenderTextureFormat.ARGB32);
+                var strip=new Texture2D(width*prints.Length,height,TextureFormat.RGB24,false);
+                try
+                {
+                    for(int i=0;i<120;i++)
+                    {
+                        for(int k=0;k<prints.Length;k++)
+                        {
+                            if(!SelectPrint(prints[k]))throw new System.Exception("Missing print for foil capture");
+                            SetCardPose(k==2?180:0,0,1.14f,(float)width/height,i/24f,true,true);
+                            capture.Clear();
+                            capture.SetRenderTarget(view);
+                            capture.DrawMesh(quad,Matrix4x4.identity,cardMaterial,0,0);
+                            Graphics.ExecuteCommandBuffer(capture);
+                            RenderTexture.active=view;
+                            strip.ReadPixels(new Rect(0,0,width,height),k*width,0,false);
+                            RenderTexture.active=before;
+                        }
+                        File.WriteAllBytes(Path.Combine(path,$"Glint_{i:D3}.jpg"),strip.EncodeToJPG(98));
+                    }
+                    Debug.Log("MedusaBayCheck: 120 foil frames saved in "+path);
+                }
+                finally
+                {
+                    RenderTexture.active=before;
+                    RenderTexture.ReleaseTemporary(view);
+                    DestroyImmediate(strip);
+                }
             }
             void Realm(int index,string name)
             {
@@ -114,6 +184,8 @@ namespace ShaderLabCourse.Showcase
                     throw new System.Exception("Relic did not activate: "+name);
                 InMotion(name,rings,0);
                 InMotion(name+"Relic",relic,180);
+                CheckGlint(name,rings,0);
+                CheckGlint(name+"Relic",relic,180);
                 Hover(name,rings);
                 if(index==2 || index==4)Hover(name+"Relic",relic,180);
                 if(index==5)
@@ -157,6 +229,8 @@ namespace ShaderLabCourse.Showcase
                         {
                             InMotion("Ring",front,0);
                             InMotion("Tree",back,180);
+                            CheckGlint("Ring",front,0,true);
+                            CheckGlint("Tree",back,180);
                             cardMaterial.SetFloat("_Read",1);
                             cardMaterial.SetFloat("_Kindle",1);
                             Frame("Inscription",0,0,zoom:1.72f);
@@ -167,7 +241,10 @@ namespace ShaderLabCourse.Showcase
                             var prints=new[]{"Ring","Human","Elf","Dwarf","Hobbits","Ents","Eagles",
                                              "Orcs","Trolls","Dragons","Wargs","Spiders"};
                             for(int card=2;card<=prints.Length;card++)Realm(card,prints[card-1]);
+                            Debug.Log($"MedusaBayCheck: glint faces={glintFaces} minBody={minBody} minRim={minRim} background=0 matte=0");
                             File.WriteAllBytes(Path.Combine(dest,"Nine.jpg"),collection.EncodeToJPG(96));
+                            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-glint-proof")>=0)
+                                GlintFrames();
                             if(!SelectPrint(1))throw new System.Exception("Missing tour opener");
                             reelClock=0;
                             for(int card=1;card<=prints.Length;card++)

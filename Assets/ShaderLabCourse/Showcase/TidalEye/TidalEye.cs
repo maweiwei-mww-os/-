@@ -114,7 +114,7 @@ namespace ShaderLabCourse.Showcase
             if(cardMaterial)
             {
                 if(!cardHide && !screening && Event.current.type==EventType.Repaint)
-                    session.panel.CardGuide(printIndex,reading,Cos(cardAngle.x*Deg2Rad)<0);
+                    session.panel.CardGuide(printIndex,reading,Cos(cardAngle.x*Deg2Rad)<0,cardFoil);
                 return;
             }
             if(touring && Event.current.type==EventType.Repaint && session.score.Notice>0)

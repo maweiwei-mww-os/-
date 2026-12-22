@@ -361,7 +361,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
         static readonly string[] DeckNames={"星鲸    ·    特别篇","至尊魔戒    ·    收藏","人类    ·    九戒","精灵    ·    三戒","矮人    ·    七戒",
             "霍比特人    ·    绿门归家","恩特    ·    初生之种","巨鹰    ·    掠过云脊","半兽人    ·    雨中战斧",
             "巨魔    ·    断镣峡谷","龙族    ·    灰烬之瞳","座狼    ·    雪原追猎","巨蛛    ·    露网深林"};
-        internal void CardGuide(int index,bool reading,bool back)
+        internal void CardGuide(int index,bool reading,bool back,bool foil)
         {
             if(type==null)Prepare();
             scale=Min(Screen.width/755f,Screen.height/860f);
@@ -378,7 +378,8 @@ namespace ShaderLabCourse.Showcase.TradeWind
             string action=index==5 && !back?"按住开门":index==2 && back?"按住重铸":"按住唤醒";
             string turn=index==2 && !back?"单击看断剑":index==4 && !back?"单击看王冠":"单击翻面";
             Text(x,26,DeckNames[index],18,new Color32(252,228,181,248),title);
-            Text(x,h-26,hint+"← → 换卡    移入感应    "+action+"    "+turn+"    拖动旋转    滚轮缩放    R 巡展    H 隐藏    Esc 返回",
+            string toggle=foil?"空格 关流光":"空格 开流光";
+            Text(x,h-26,hint+"← → 换卡   移入感应   "+action+"   "+turn+"   拖动旋转   滚轮缩放   "+toggle+"   R 巡展   H 隐藏   Esc 返回",
                  15,new Color32(231,226,212,241));
         }
     }
