@@ -1,0 +1,80 @@
+#pragma kernel Clear
+#pragma kernel Accumulate
+#pragma kernel Resolve
+#pragma kernel Measure
+#pragma kernel Probes
+
+// Isotropic, 0.03 world units per voxel. Keep a zero border for the
+// central differences on the outside of the liquid, including at the walls.
+static const int3 Size = int3(144, 48, 80);
+static const float3 Origin = float3(-2.16, -.12, -1.2);
+static const float Cell = .03;
+StructuredBuffer<float4> _Particles;
+RWStructuredBuffer<uint> _Density;
+RWTexture3D<float> _Field;
+uint _Count;
+float _VolumeScale;
+RWStructuredBuffer<uint> _Bays;
+
+// Four local vertical probes, one at each bay centre. Integrate the wet
+// fraction along each probe, including disjoint segments under slosh.
+[numthreads(4,1,1)]
+void Probes(uint bay : SV_DispatchThreadID)
+{
+    int ix = (int)floor((.66+bay)/Cell);
+    float wet = 0;
+    [loop] for (int y=4; y<44; ++y)
+    {
+        float d=0;
+        [unroll] for(int z=38;z<=41;z++)
+        [unroll] for(int x=ix-1;x<=ix+1;x++)
+            d += _Field[int3(x,y,z)];
+        wet += smoothstep(.18,.72,d/12)*min(Cell,1.18-(y-4)*Cell);
+    }
+    _Bays[4+bay]=(uint)round(10000*wet/1.18);
+}
+
+[numthreads(128,1,1)]
+void Measure(uint id : SV_DispatchThreadID)
+{
+    if (id >= _Count) return;
+    uint bay = (uint)clamp(floor(_Particles[id].x+2),0,3);
+    InterlockedAdd(_Bays[bay],1);
+}
+
+uint Index(uint3 p)
+{
+    return p.x + Size.x * (p.y + Size.y * p.z);
+}
+
+[numthreads(8,4,4)]
+void Clear(uint3 id : SV_DispatchThreadID)
+{
+    _Density[Index(id)] = 0;
+}
+
+[numthreads(128,1,1)]
+void Accumulate(uint id : SV_DispatchThreadID)
+{
+    if (id >= _Count) return;
+    const float h = .115;
+    const float coeff = 4096.0 * 1.56668147 * (.06*.06*.06) / (h*h*h);
+    float3 p = (_Particles[id].xyz - Origin) / Cell - .5;
+    int3 lo = max(0, (int3)ceil(p - h / Cell));
+    int3 hi = min(Size - 1, (int3)floor(p + h / Cell));
+    // Normalised 3D poly6 kernel, accumulated in fixed point.
+    [loop] for (int z = lo.z; z <= hi.z; ++z)
+    [loop] for (int y = lo.y; y <= hi.y; ++y)
+    [loop] for (int x = lo.x; x <= hi.x; ++x)
+    {
+        float3 d = float3(x,y,z) - p;
+        float w = 1.0 - dot(d,d)*(Cell*Cell/(h*h));
+        if (w > .07) InterlockedAdd(_Density[Index(uint3(x,y,z))], (uint)(_VolumeScale*coeff*w*w*w+.5));
+    }
+}
+
+[numthreads(8,4,4)]
+void Resolve(uint3 id : SV_DispatchThreadID)
+{
+    _Field[id] = _Density[Index(id)] / 4096.0;
+}

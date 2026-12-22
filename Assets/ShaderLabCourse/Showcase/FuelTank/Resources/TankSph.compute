@@ -1,0 +1,285 @@
+#pragma kernel Predict
+#pragma kernel ScanCells
+#pragma kernel FinishScan
+#pragma kernel Scatter
+#pragma kernel DensityConstraint
+#pragma kernel Correct
+
+// Positions are in tank-local metres. Particle IDs are stable in _Particles.
+// The grid is repacked every Jacobi iteration so even particles crossing a cell
+// boundary during pressure projection are found on the next iteration.
+RWStructuredBuffer<float4> _Particles; // xyz, speed
+RWStructuredBuffer<float4> _Velocity;
+RWStructuredBuffer<uint4> _Predicted; // xyz bits, 16-bit cell and 16-bit slot
+RWStructuredBuffer<float4> _Packed;    // xyz, original particle ID, in cell order
+RWStructuredBuffer<float4> _Response;  // predicted velocity, density multiplier
+RWStructuredBuffer<uint> _Histogram;
+RWStructuredBuffer<uint> _Offsets;
+RWStructuredBuffer<uint> _Totals;
+
+uint _Count;
+int _Commit;
+float _VolumeScale;
+float4 _ForceAndTime;
+
+static const float H = 0.12;  // support radius, two particle diameters
+static const int3 LastCell = int3(33, 9, 16);
+static const float3 TankMin = float3(-2, 0, -1);
+static const float3 TankMax = float3(2, 1.18, 1);
+static const float3 Margin = float3(0.03, 0.03, 0.03);
+
+float3 Limit(float3 v, float maximum)
+{
+    return v * min(1.0, maximum * rsqrt(max(dot(v, v), 1e-16)));
+}
+
+int3 Cell(float3 p)
+{
+    return clamp((int3)((p - TankMin) / H), int3(0, 0, 0), LastCell);
+}
+
+uint Row(int y, int z)
+{
+    return (uint)(34 * (y + 10 * z));
+}
+
+uint Key(float3 p)
+{
+    int3 c = Cell(p);
+    return Row(c.y, c.z) + (uint)c.x;
+}
+
+// Three ellipse centres per baffle, plus a rectangular drain at the floor.
+// The bore is inset by 28 mm to accommodate each fluid particle's radius.
+static const float2 Bore = float2(0.184, 0.148);
+float2 HoleCentre(float z)
+{
+    return float2(0.79, clamp(round(z / 0.62), -1.0, 1.0) * 0.62);
+}
+
+bool InOpening(float2 yz)
+{
+    float2 d = (yz - HoleCentre(yz.y)) / Bore;
+    return (yz.x <= 0.132 && abs(yz.y) <= 0.192) || dot(d, d) <= 1.0;
+}
+
+float3 Confine(float3 old, float3 p)
+{
+    p = clamp(p, TankMin + Margin, TankMax - Margin);
+    float rib = clamp(round(p.x), -1.0, 1.0);
+    // Max integration displacement is 45 mm and max solver correction 14 mm.
+    // Neither can tunnel across the 120 mm excluded slab in a single call.
+    if (abs(p.x - rib) < 0.06 && !InOpening(p.yz))
+    {
+        if (abs(old.x - rib) >= 0.05999)
+        {
+            p.x = rib + (old.x < rib ? -0.06 : 0.06);
+        }
+        else if (old.y < 0.2)
+        {
+            p.y = min(p.y, 0.132);
+            p.z = clamp(p.z, -0.192, 0.192);
+        }
+        else
+        {
+            // Already inside the bore. Slide along its rim, never jump to the
+            // opposite face of a baffle when approaching the edge of a hole.
+            float2 centre = HoleCentre(old.z);
+            float2 d = (p.yz - centre) / Bore;
+            p.yz = centre + Bore * d * rsqrt(max(1.0, dot(d, d)));
+        }
+    }
+    return p;
+}
+
+void Insert(uint i, float3 p)
+{
+    uint slot;
+    uint key = Key(p);
+    InterlockedAdd(_Histogram[key], 1u, slot);
+    // Both the number of cells and the entire tank capacity fit in 16 bits.
+    // Carry the exact cell key to Scatter, even for points on a cell boundary.
+    _Predicted[i] = uint4(asuint(p), (key << 16) | slot);
+}
+
+[numthreads(128, 1, 1)]
+void Predict(uint3 id : SV_DispatchThreadID)
+{
+    uint i = id.x;
+    if (i >= _Count) return;
+    float3 p = _Particles[i].xyz;
+    float dt = _ForceAndTime.w;
+    float3 velocity = _Velocity[i].xyz + dt * _ForceAndTime.xyz;
+    Insert(i, Confine(p, p + dt * Limit(velocity, 5.4)));
+}
+
+// Two-pass exclusive prefix sum. The last block includes padding, so
+// _Offsets[34*10*17] is always the sentinel at exactly _Count. Cells have
+// variable-length contiguous spans, without any fixed bucket capacity.
+groupshared uint Prefix[256];
+
+[numthreads(256, 1, 1)]
+void ScanCells(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint lane : SV_GroupIndex)
+{
+    uint count = _Histogram[id.x];
+    _Histogram[id.x] = 0;
+    Prefix[lane] = count;
+    GroupMemoryBarrierWithGroupSync();
+    [unroll]
+    for (uint stride = 1; stride < 256; stride *= 2)
+    {
+        uint addend = lane >= stride ? Prefix[max(lane, stride) - stride] : 0;
+        GroupMemoryBarrierWithGroupSync();
+        Prefix[lane] += addend;
+        GroupMemoryBarrierWithGroupSync();
+    }
+    _Offsets[id.x] = Prefix[lane] - count;
+    if (lane == 255) _Totals[group.x] = Prefix[lane];
+}
+
+[numthreads(256, 1, 1)]
+void FinishScan(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint lane : SV_GroupIndex)
+{
+    if (lane == 0)
+    {
+        uint baseIndex = 0;
+        [loop]
+        for (uint block = 0; block < group.x; ++block) baseIndex += _Totals[block];
+        Prefix[0] = baseIndex;
+    }
+    GroupMemoryBarrierWithGroupSync();
+    _Offsets[id.x] += Prefix[0];
+}
+
+[numthreads(128, 1, 1)]
+void Scatter(uint3 id : SV_DispatchThreadID)
+{
+    uint i = id.x;
+    if (i >= _Count) return;
+    uint4 s = _Predicted[i];
+    _Packed[_Offsets[s.w >> 16] + (s.w & 65535u)] = float4(asfloat(s.xyz), (float)i);
+}
+
+// Normalize the poly6 kernel to unit density on the initial cubic lattice.
+// Gradients and multipliers are in units of H until the correction is applied.
+float Poly6(float r2)
+{
+    float w = 1.0 - r2;
+    return _VolumeScale * (32.0 / 165.0) * w * w * w;
+}
+
+float3 Spiky(float3 d, float r)
+{
+    float s = 1.0 - r;
+    return _VolumeScale * (-45.0 / (8.0 * 3.14159265)) * s * s * d;
+}
+
+// Approximate the kernel mass missing beyond each solid surface. A lattice
+// site against a plane lacks one layer (about 19% of the poly6 density).
+float WallDensity(float3 p)
+{
+    float3 gap = min(p - TankMin, TankMax - p);
+    float ribGap = abs(p.x - clamp(round(p.x), -1.0, 1.0)) - 0.03;
+    if (!InOpening(p.yz)) gap.x = min(gap.x, ribGap);
+    float3 fraction = 0.19 * (1.0 - smoothstep(0.03, 0.09, gap));
+    float3 occupied = 1.0 - fraction;
+    return 1.0 - occupied.x * occupied.y * occupied.z;
+}
+
+[numthreads(128, 1, 1)]
+void DensityConstraint(uint3 id : SV_DispatchThreadID)
+{
+    uint index = id.x;
+    if (index >= _Count) return;
+    float4 self = _Packed[index];
+    float3 p = self.xyz;
+    int3 c = Cell(p);
+    int3 lo = max(c - 1, 0), hi = min(c + 1, LastCell);
+    float density = WallDensity(p);
+    float3 grad = 0;
+    float gradSq = 0;
+
+    // Adjacent X cells form a single span in the packed buffer. Nine spans
+    // cover the full 3x3x3 support, including the self term for density.
+    [loop]
+    for (int z = lo.z; z <= hi.z; ++z)
+    [loop]
+    for (int y = lo.y; y <= hi.y; ++y)
+    {
+        uint row = Row(y, z);
+        uint end = _Offsets[row + hi.x + 1];
+        [loop]
+        for (uint j = _Offsets[row + lo.x]; j < end; ++j)
+        {
+            float3 q = (p - _Packed[j].xyz) / H;
+            float r2 = dot(q, q);
+            if (r2 >= 1.0) continue;
+            density += Poly6(r2);
+            float invR = rsqrt(max(r2, 1e-9));
+            float3 g = Spiky(q * invR, r2 * invR);
+            grad += g;
+            gradSq += dot(g, g);
+        }
+    }
+    // A free surface may have fewer neighbours. Resist compression only, to
+    // avoid pulling spray particles into clumps at the air/liquid interface.
+    // Empirical 3.5% compliance allowance for two iterations at 240 Hz.
+    // Reduces overpacking in a closed bay under sustained lateral loading.
+    float lambda = -max(0.0, density - .965) / (gradSq + dot(grad, grad) + 0.05);
+    float3 v = (p - _Particles[(uint)self.w].xyz) / max(_ForceAndTime.w, 1e-6);
+    _Response[index] = float4(v, lambda);
+}
+
+[numthreads(128, 1, 1)]
+void Correct(uint3 id : SV_DispatchThreadID)
+{
+    uint index = id.x;
+    if (index >= _Count) return;
+    float4 self = _Packed[index];
+    uint i = (uint)self.w;
+    float3 p = self.xyz;
+    float4 state = _Response[index];
+    int3 c = Cell(p);
+    int3 lo = max(c - 1, 0), hi = min(c + 1, LastCell);
+    float3 delta = 0;
+    float3 viscosity = 0;
+    [loop]
+    for (int z = lo.z; z <= hi.z; ++z)
+    [loop]
+    for (int y = lo.y; y <= hi.y; ++y)
+    {
+        uint row = Row(y, z);
+        uint end = _Offsets[row + hi.x + 1];
+        [loop]
+        for (uint j = _Offsets[row + lo.x]; j < end; ++j)
+        {
+            float3 q = (p - _Packed[j].xyz) / H;
+            float r2 = dot(q, q);
+            if (r2 >= 1.0) continue;
+            float invR = rsqrt(max(r2, 1e-9));
+            float r = r2 * invR;
+            float3 direction = q * invR;
+            if (r2<1e-12 && j!=index)
+                direction = float3(self.w<_Packed[j].w ? -1.0 : 1.0, 0, 0);
+            float4 other = _Response[j];
+            delta += (state.w + other.w) * Spiky(direction, r);
+            // Short-range repulsion also separates pairs at a thin free surface.
+            delta += 0.33 * max(0.0, 0.422 - r) * direction;
+            viscosity += Poly6(r2) * (other.xyz - state.xyz);
+        }
+    }
+
+    float3 corrected = Confine(p, p + Limit(0.66 * H * delta, 0.014));
+    if (_Commit == 0)
+    {
+        Insert(i, corrected);
+        return;
+    }
+
+    // XSPH smoothing is applied once per time step, independently of the
+    // number of pressure iterations. Read only immutable neighbouring state.
+    float3 v = state.xyz + (corrected - p) / max(_ForceAndTime.w, 1e-6);
+    v = Limit(v + (0.047 * 120 * _ForceAndTime.w) * viscosity, 5.4);
+    _Particles[i] = float4(corrected, length(v));
+    _Velocity[i] = float4(v, 0);
+}
