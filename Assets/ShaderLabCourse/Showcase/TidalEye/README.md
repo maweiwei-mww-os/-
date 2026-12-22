@@ -2,6 +2,21 @@
 
 在 Unity 打开本目录的 `TidalEye.unity`，按 Play 后点一下 Game 画面。Windows 试玩版在 `output/TradeWind/WhaleSong/TradeWind.exe`。第五章对所有存档开放。开场停在风蚀原，可以按 **F** 下板探索，或直接按住 **W** 出发。按 **P** 查看操作。
 
+## 星鲸闪卡 · Asterfin
+
+在 `TidalEye.unity` 运行时按 **F1** 打开。Windows 可运行 `output/TradeWind/Card/TradeWind.exe -card` 直接看卡。展示时暂停场景逻辑并临时静音，按 **Esc** 或 **F1** 回到原处。
+
+| 操作 | 效果 |
+| --- | --- |
+| 移动鼠标 / 按住左键拖动 | 随光倾斜 / 自由旋转 |
+| 单击左键 / 右键 | 翻面 / 恢复自动展示和默认大小 |
+| 滚轮 / H | 缩放 / 隐藏操作提示 |
+| 空格 | 固定当前角度，切换原画与闪卡 |
+
+正面使用原创生成插画 `Asterfin.png`。在 `TradeWind/Resources/TradeWind/Starfoil.shader` 中，`renderCard` 把相机射线变换到卡片局部空间，与有厚度的圆角卡纸求交。`facePrint` 依照油墨颜色控制镭射强度，`emboss` 生成月轮与海浪的刻纹。光谱和高光使用观察方向，闪点的位置使用卡面坐标。翻到背面的罗盘和刻度由 `TradeWind/StarCompass.hlsl` 绘制。
+
+**小实验**　移一下鼠标后停住，观察卡面上流动的彩光。`haloField` 用两层平滑噪声扰动 Voronoi 采样位置，按距离生成柔光。选中画布当前的运行时材质，把 `_MoveSpeed` 的 X、Y 从 0.08、0.03 改成 0、0，光斑会停住，转动卡片仍能改变光谱。
+
 ## 夜航鲸歌
 
 在裂谷开场、海湾航行或观云时按 **J**，从南岸看巨鲸破水、越过桅杆和潜回海里。每轮约 20 秒。也可用参数 `-whalesong` 直接启动这段观景。按 **J** 或 **Esc** 回到原处，按 **N** 直接转去观云。两种观景模式共用进入前的航程、光照和天气快照。

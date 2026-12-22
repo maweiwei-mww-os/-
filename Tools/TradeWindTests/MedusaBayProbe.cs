@@ -7,6 +7,94 @@ namespace ShaderLabCourse.Showcase
 {
     public sealed partial class TidalEye
     {
+        public void PreviewCard(string dest)
+        {
+            const int w=1500,h=1000;
+            var original=GetComponent<MeshRenderer>().sharedMaterial;
+            var audio=new GameObject("Card audio check");
+            audio.transform.SetParent(transform,false);
+            var audible=audio.AddComponent<AudioSource>();
+            var silent=audio.AddComponent<AudioSource>();
+            silent.mute=true;
+            var before=RenderTexture.active;
+            var target=new RenderTexture(w,h,0,RenderTextureFormat.ARGB32);
+            var image=new Texture2D(w,h,TextureFormat.RGBA32,false);
+            using var capture=new CommandBuffer{name="Trade Wind / card probe"};
+            Color32[] Frame(string name,float yaw,float pitch,bool foil=true,float time=1.25f)
+            {
+                SetCardPose(yaw,pitch,1,(float)w/h,time,foil,true);
+                capture.Clear();
+                capture.SetRenderTarget(target);
+                capture.ClearRenderTarget(false,true,Color.black);
+                capture.DrawMesh(quad,Matrix4x4.identity,canvas.sharedMaterial,0,0);
+                Graphics.ExecuteCommandBuffer(capture);
+                RenderTexture.active=target;
+                image.ReadPixels(new Rect(0,0,w,h),0,0,false);
+                RenderTexture.active=before;
+                File.WriteAllBytes(Path.Combine(dest,name+".png"),image.EncodeToPNG());
+                var pixels=image.GetPixels32();
+                // Sample only the card interior so a lit background cannot pass the check.
+                int low=765,high=0;
+                for(int y=300;y<700;y+=3)
+                for(int x=620;x<880;x+=3)
+                {
+                    var p=pixels[y*w+x];
+                    int value=p.r+p.g+p.b;
+                    low=Mathf.Min(low,value);high=Mathf.Max(high,value);
+                }
+                if(high-low<60)throw new System.Exception("Blank card face: "+name);
+                return pixels;
+            }
+            try
+            {
+                if(!OpenCard())
+                {
+                    var failed=Resources.Load<Shader>("TradeWind/Starfoil");
+                    if(failed)Report(failed);
+                    throw new System.Exception("Could not open the card");
+                }
+                int changed=0,moved=0;
+                try
+                {
+                    if(!audible.mute || !silent.mute)throw new System.Exception("Card did not silence the scene");
+                    var shader=canvas.sharedMaterial.shader;
+                    Frame("Front",0,0);
+                    var foil=Frame("Tilt",23,-11);
+                    var later=Frame("Flow",23,-11,true,3.25f);
+                    var matte=Frame("Matte",23,-11,false);
+                    Frame("Back",180,0);
+                    Report(shader);
+                    for(int i=0;i<foil.Length;i++)
+                    {
+                        var a=foil[i];var b=matte[i];
+                        if(Mathf.Abs(a.r-b.r)+Mathf.Abs(a.g-b.g)+Mathf.Abs(a.b-b.b)>12)changed++;
+                        var c=later[i];
+                        if(Mathf.Abs(a.r-c.r)+Mathf.Abs(a.g-c.g)+Mathf.Abs(a.b-c.b)>24)moved++;
+                    }
+                    if(changed<1000)throw new System.Exception("Foil did not change the rendered card");
+                    if(moved<1000)throw new System.Exception("The light pools did not move with the card held still");
+                }
+                finally{CloseCard();}
+                if(canvas.sharedMaterial!=original || audible.mute || !silent.mute)
+                    throw new System.Exception("Card did not restore material or mute states");
+                Debug.Log($"MedusaBayCheck: passed card, foil changed {changed} pixels, flow changed {moved}, material and audio restored.");
+            }
+            finally
+            {
+                RenderTexture.active=before;
+                Object.DestroyImmediate(target);
+                Object.DestroyImmediate(image);
+                Object.DestroyImmediate(audio);
+            }
+            void Report(Shader shader)
+            {
+                foreach(var msg in UnityEditor.ShaderUtil.GetShaderMessages(shader))
+                    Debug.Log("MedusaBayCheck: "+msg.severity+" "+msg.file+" "+msg.line+" "+msg.message);
+                if(!shader.isSupported || UnityEditor.ShaderUtil.ShaderHasError(shader))
+                    throw new System.Exception("Card shader error");
+            }
+        }
+
         public void CheckMusic()
         {
             float volume=AudioListener.volume;
@@ -318,19 +406,22 @@ namespace ShaderLabCourse.Showcase
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void CaptureInspection()
         {
-            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-scope-shot")<0)return;
+            var args=System.Environment.GetCommandLineArgs();
+            bool card=System.Array.IndexOf(args,"-card-shot")>=0;
+            if(!card && System.Array.IndexOf(args,"-scope-shot")<0)return;
             var scene=Object.FindObjectOfType<TidalEye>();
-            if(scene)scene.StartCoroutine(scene.InspectionFrame());
+            if(scene)scene.StartCoroutine(scene.InspectionFrame(card));
         }
-        System.Collections.IEnumerator InspectionFrame()
+        System.Collections.IEnumerator InspectionFrame(bool card)
         {
-            for(int i=0;i<12;i++)yield return null;
+            for(int i=0;i<(card?15:12);i++)yield return null;
             yield return new WaitForEndOfFrame();
-            if(!views.Inspect)yield break;
+            if(card ? !cardMaterial : !views.Inspect)yield break;
             var image=ScreenCapture.CaptureScreenshotAsTexture();
-            System.IO.File.WriteAllBytes(System.IO.Path.Combine(Application.dataPath,"..","Inspection.png"),image.EncodeToPNG());
+            string file=card?"CardPlayer.png":"Inspection.png";
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(Application.dataPath,"..",file),image.EncodeToPNG());
             Object.Destroy(image);
-            Debug.Log($"CoastInspection groups={views.Count} hidden={views.Hidden} outside={views.Outside}");
+            Debug.Log(card?"CardPlayer captured":$"CoastInspection groups={views.Count} hidden={views.Hidden} outside={views.Outside}");
         }
     }
 }

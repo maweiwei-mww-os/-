@@ -66,7 +66,8 @@ namespace ShaderLabCourse.Showcase
             lastWeather=(int)weather;
             session.voyage.Weather.Select(lastWeather);
             var args=System.Environment.GetCommandLineArgs();
-            if(System.Array.IndexOf(args,"-lod")>=0)
+            if(System.Array.IndexOf(args,"-card")>=0)OpenCard();
+            else if(System.Array.IndexOf(args,"-lod")>=0)
             {
                 EnterReef();
                 ShowDetail();
@@ -110,6 +111,11 @@ namespace ShaderLabCourse.Showcase
         void OnGUI()
         {
             if(!Application.IsPlaying(gameObject) || session==null)return;
+            if(cardMaterial)
+            {
+                if(!cardHide && Event.current.type==EventType.Repaint)session.panel.CardGuide(cardFoil);
+                return;
+            }
             if(touring && Event.current.type==EventType.Repaint && session.score.Notice>0)
                 session.panel.TourAudioNotice(session.score.Message);
             if(views.Inspect && !OnLand && watch==Watch.None && (touring || session.CanTour))
@@ -240,6 +246,7 @@ namespace ShaderLabCourse.Showcase
             if(!view || !skyShader || session==null)return;
             if(!Application.IsPlaying(gameObject)){RenderAt(stillTime,view.aspect);return;}
             float dt=Min(.1f,Time.captureDeltaTime>0?Time.captureDeltaTime:Time.unscaledDeltaTime);
+            if(UpdateCard(dt))return;
             session.score.Volume=music;
             if(Input.GetKeyDown(KeyCode.I))
             {
@@ -586,6 +593,7 @@ namespace ShaderLabCourse.Showcase
         }
         void OnDisable()
         {
+            CloseCard();
             if(ownsPipeline && QualitySettings.renderPipeline==coursePipeline)QualitySettings.renderPipeline=previous;
             ownsPipeline=false;
             if(canvas)canvas.SetPropertyBlock(null);
