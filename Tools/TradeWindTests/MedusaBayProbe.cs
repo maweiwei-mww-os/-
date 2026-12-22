@@ -65,6 +65,21 @@ namespace ShaderLabCourse.Showcase
                 if(face<250 || left<250 || right<250)
                     throw new System.Exception("Static card or scenery: "+name);
             }
+            void Hover(string name,Color32[] idle)
+            {
+                // Keep pose, exposure and time fixed. Only the pointer enters the card.
+                var previous=cardMaterial.GetVector("_CardTouch");
+                try
+                {
+                    // At t=1.25 the Elven seal has an open centre. Hover its top stone.
+                    var point=name=="Elf"?new Vector4(.104f,.532f,1,0):new Vector4(0,.22f,1,0);
+                    cardMaterial.SetVector("_CardTouch",point);
+                    int face=Different(idle,Frame(name+"Hover",0,0),9,540,960,280,820);
+                    Debug.Log($"MedusaBayCheck: {name} hover face={face}");
+                    if(face<250)throw new System.Exception("No visible hover response: "+name);
+                }
+                finally{cardMaterial.SetVector("_CardTouch",previous);}
+            }
             void Realm(int index,string name)
             {
                 if(!SelectPrint(index))throw new System.Exception("Missing print: "+name);
@@ -82,6 +97,7 @@ namespace ShaderLabCourse.Showcase
                     throw new System.Exception("Relic did not activate: "+name);
                 InMotion(name,rings,0);
                 InMotion(name+"Relic",relic,180);
+                Hover(name,rings);
             }
             try
             {
@@ -117,12 +133,19 @@ namespace ShaderLabCourse.Showcase
                         {
                             InMotion("Ring",front,0);
                             InMotion("Tree",back,180);
-                            Realm(2,"Human");
-                            Realm(3,"Elf");
-                            Realm(4,"Dwarf");
+                            cardMaterial.SetFloat("_Read",1);
+                            cardMaterial.SetFloat("_Kindle",1);
+                            Frame("Inscription",0,0,zoom:1.72f);
+                            cardMaterial.SetFloat("_Read",0);
+                            cardMaterial.SetFloat("_Kindle",0);
+                            Hover("Ring",front);
+                            // Independent expectations for the numeric order of the R tour.
+                            var prints=new[]{"Ring","Human","Elf","Dwarf","Hobbits","Ents","Eagles",
+                                             "Orcs","Trolls","Dragons","Wargs","Spiders"};
+                            for(int card=2;card<=prints.Length;card++)Realm(card,prints[card-1]);
                             if(!SelectPrint(1))throw new System.Exception("Missing tour opener");
                             reelClock=0;
-                            for(int card=1;card<=4;card++)
+                            for(int card=1;card<=prints.Length;card++)
                             {
                                 bool litFront=false,seenBack=false,litBack=false;
                                 for(int step=0;step<250 && !turning;step++)
@@ -133,13 +156,13 @@ namespace ShaderLabCourse.Showcase
                                     seenBack|=facing<-.9f;
                                     litBack|=facing<-.9f && cardHeat>.95f;
                                 }
-                                if(!turning || !litFront || !seenBack || (card!=1 && !litBack))
+                                if(!turning || Mathf.Abs(reelClock-12f)>.051f || !litFront || !seenBack || (card!=1 && !litBack))
                                     throw new System.Exception("Incomplete tour pose on "+card);
                                 for(int step=0;step<25 && turning;step++)AdvanceTurn(.05f);
-                                if(turning || printIndex!=card%4+1 || cardMaterial.GetFloat("_Passage")>.001f)
+                                if(turning || printIndex!=card%prints.Length+1 || cardMaterial.GetFloat("_Passage")>.001f)
                                     throw new System.Exception("Tour turn failed after "+card);
                             }
-                            Debug.Log("MedusaBayCheck: four-print tour flipped, activated and returned to the ring.");
+                            Debug.Log($"MedusaBayCheck: {prints.Length}-print tour flipped, activated and returned to the ring.");
                         }
                         if(!SelectPrint(0))throw new System.Exception("Could not select whale card");
                         int swapped=Different(front,Frame(realms?null:"Whale",0,0),24);

@@ -20,7 +20,7 @@ public static class MedusaBayCheck
         bool realms=mode=="realms" || mode=="realmsbuild";
         bool ring=realms || mode=="ring" || mode=="ringbuild";
         bool card=ring || mode=="card" || mode=="cardbuild";
-        string folder=realms?"Realms":ring?"Ring":card?"Card":quiet?"Quiet":lod?"Detail":scope?"Scope":profile?"Coast":port?"Harbor":"Medusa";
+        string folder=realms?"TheFellowship":ring?"Ring":card?"Card":quiet?"Quiet":lod?"Detail":scope?"Scope":profile?"Coast":port?"Harbor":"Medusa";
         string dest=Path.GetFullPath("../../output/TradeWind/"+folder);
         Directory.CreateDirectory(dest);
         var scene=UnityEditor.SceneManagement.EditorSceneManager.OpenScene(path);

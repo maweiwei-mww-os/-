@@ -13,14 +13,7 @@ Shader "ShaderLabCourse/Showcase/Starfoil"
     SubShader
     {
         Tags { "RenderType"="Opaque" "Queue"="Background" }
-        Pass
-        {
-            Name "Collector print"
-            Cull Off ZTest Always ZWrite Off
-            HLSLPROGRAM
-            #pragma target 4.0
-            #pragma vertex vert
-            #pragma fragment frag
+        HLSLINCLUDE
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
 
@@ -29,12 +22,50 @@ Shader "ShaderLabCourse/Showcase/Starfoil"
             float4 _MoveSpeed;
             float4x4 _ViewToCard;
             float4 _CardView; // aspect, magnification, time, foil
+            float4 _CardTouch;
+            sampler2D _Script;
+            float _Read;
             float _Postcard;
+            struct Varyings {float4 pos:SV_POSITION; float2 uv:TEXCOORD0;};
+            float coin(float2 p)
+            {
+                float3 n=frac(p.xyx*float3(.1031,.1030,.0973));
+                n+=dot(n,n.yzx+33.33);
+                return frac((n.x+n.y)*n.z);
+            }
+            float soft(float x){return exp2(-x*x);}
+            float cloud(float2 p)
+            {
+                float2 id=floor(p), f=frac(p);
+                f=f*f*(3.-2.*f);
+                return lerp(lerp(coin(id),coin(id+float2(1,0)),f.x),
+                            lerp(coin(id+float2(0,1)),coin(id+1.),f.x),f.y);
+            }
+
+            Varyings realmVert(float2 uv:TEXCOORD0)
+            {
+                Varyings o;
+                o.uv=uv;
+                o.pos=float4(uv*2.-1.,UNITY_NEAR_CLIP_VALUE,1.);
+                #if UNITY_UV_STARTS_AT_TOP
+                    o.pos.y=-o.pos.y;
+                #endif
+                return o;
+            }
+        ENDHLSL
+
+        Pass
+        {
+            Name "Collector print"
+            Cull Off ZTest Always ZWrite Off
+            HLSLPROGRAM
+            #pragma target 4.0
+            #pragma vertex vert
+            #pragma fragment frag
             static const float2 cardSize=float2(5./7.,1.);
             static const float cardDepth=.0055;
             static const float corner=.059;
 
-            struct Varyings {float4 pos:SV_POSITION; float2 uv:TEXCOORD0;};
             Varyings vert(float2 uv:TEXCOORD0)
             {
                 Varyings o;
@@ -42,18 +73,11 @@ Shader "ShaderLabCourse/Showcase/Starfoil"
                 o.uv=uv;
                 return o;
             }
-            float coin(float2 p)
-            {
-                float3 n=frac(p.xyx*float3(.1031,.1030,.0973));
-                n+=dot(n,n.yzx+33.33);
-                return frac((n.x+n.y)*n.z);
-            }
             float distCard(float2 p)
             {
                 float2 q=abs(p)-cardSize+corner;
                 return length(max(0.,q))+min(max(q.x,q.y),0.)-corner;
             }
-            float soft(float x){return exp2(-x*x);}
             float3 spectrumAt(float h)
             {
                 float3 bands=.5+.5*cos(TWO_PI*(h+float3(0.,-.33333,.33333)));
@@ -119,13 +143,6 @@ Shader "ShaderLabCourse/Showcase/Starfoil"
             }
             // The colour comes from the eye direction. Two independent coordinates
             // drive the travelling light pools so the illustration never slides.
-            float cloud(float2 p)
-            {
-                float2 id=floor(p), f=frac(p);
-                f=f*f*(3.-2.*f);
-                return lerp(lerp(coin(id),coin(id+float2(1,0)),f.x),
-                            lerp(coin(id+float2(0,1)),coin(id+1.),f.x),f.y);
-            }
             float haloField(float2 p,float2 tilt)
             {
                 float2 drift=_MoveSpeed.xy*_CardView.z;
@@ -179,7 +196,7 @@ Shader "ShaderLabCourse/Showcase/Starfoil"
             }
 
             #include "../../Foundry.hlsl"
-            #include "../../Realms.hlsl"
+            sampler2D _SoftFocus;
 
             float3 renderCard(float2 uv,float2 px)
             {
@@ -192,12 +209,22 @@ Shader "ShaderLabCourse/Showcase/Starfoil"
                 float3 ray=mul(basis,float3(q,-lens));
                 float3 N=cam/lens;
                 float3 bg;
-                [branch] if(_Relic>.5)bg=realmLight(screen*2.,px,N.xy);
+                [branch] if(_Relic>.5)bg=tex2Dlod(_SoftFocus,float4(uv,0.,0.)).rgb;
                 else bg=studio(screen*2.,px,N.xy);
                 float2 shadow=q+float2(-.055,.086)-N.xy*.07;
                 shadow.x/=max(.17,length(N.yz));
                 shadow.y/=max(.42,length(N.xz));
-                bg*=.44+.56*smoothstep(-.18,.34,distCard(shadow));
+                float edgeDistance=distCard(shadow);
+                bg*=.44+.56*smoothstep(-.18,.34,edgeDistance);
+                if(_Relic>.5)
+                {
+                    // A diffuse spill from the metal edge, confined to the air behind it.
+                    float3 sheen=_Relic<1.5?float3(1.,.53,.21):(_Relic<2.5?float3(.56,.73,1.):
+                                  (_Relic<3.5?float3(.35,.93,.83):float3(1.,.66,.28)));
+                    float bounce=soft(edgeDistance*5.2)*(.67+.33*sin(2.*q.x+3.1*q.y+_CardView.z*.61));
+                    bg+=sheen*bounce*(.065+.049*_Kindle)*abs(N.z);
+                    bg+=.004*(coin(px)-.5);
+                }
 
                 // Intersect the camera ray with the print's finite thickness.
                 // Find the closest point in that segment to the inner round-rect.
@@ -258,6 +285,12 @@ Shader "ShaderLabCourse/Showcase/Starfoil"
             float4 frag(Varyings i):SV_Target
             {
                 float3 rgb=saturate(renderCard(i.uv,i.pos.xy));
+                if(_Read>.5)
+                {
+                    float plate=1.-smoothstep(.15,.26,i.uv.y)+smoothstep(.86,.99,i.uv.y);
+                    rgb=lerp(rgb,float3(.029,.018,.014),plate*.98);
+                    rgb+=float3(.62,.38,.16)*soft((i.uv.y-.138)*830.)*soft((i.uv.x-.5)*6.);
+                }
                 if(_Passage>0.)
                 {
                     float feather=cloud(i.uv*float2(6.,4.)+_CardView.z*.19);
@@ -269,6 +302,57 @@ Shader "ShaderLabCourse/Showcase/Starfoil"
                     rgb=SRGBToLinear(rgb);
                 #endif
                 return float4(rgb,1.);
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "Landscape and weather"
+            Tags { "LightMode"="TradeWindLandscape" }
+            Cull Off ZTest Always ZWrite Off
+            HLSLPROGRAM
+            #pragma target 4.0
+            #pragma vertex realmVert
+            #pragma fragment drawLandscape
+            #include "../../Realms.hlsl"
+            float4 drawLandscape(Varyings i):SV_Target
+            {
+                float2 screen=(i.uv*2.-1.)*float2(_CardView.x,1.);
+                float2 tilt=mul((float3x3)_ViewToCard,float3(0.,0.,1.)).xy;
+                return float4(realmLight(screen,tilt),1.);
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "Separable Gaussian"
+            Tags { "LightMode"="TradeWindDefocus" }
+            Cull Off ZTest Always ZWrite Off
+            HLSLPROGRAM
+            #pragma target 4.0
+            #pragma vertex realmVert
+            #pragma fragment gaussian
+            sampler2D _BlurSource;
+            float2 _BlurAxis;
+
+            float3 pairAt(float2 uv,float offset)
+            {
+                float2 d=offset*_BlurAxis;
+                return tex2D(_BlurSource,uv+d).rgb+tex2D(_BlurSource,uv-d).rgb;
+            }
+            float4 gaussian(Varyings i):SV_Target
+            {
+                // Normalized 17-tap kernel, sigma 2.85. Each off-centre bilinear
+                // lookup combines two adjacent samples at their weighted mean.
+                float2 uv=i.uv;
+                float3 c=tex2D(_BlurSource,uv).rgb*.14036147;
+                c+=pairAt(uv,1.453963)*.24170830;
+                c+=pairAt(uv,3.393911)*.13307766;
+                c+=pairAt(uv,5.336902)*.04542753;
+                c+=pairAt(uv,7.284274)*.00960579;
+                return float4(c,1.);
             }
             ENDHLSL
         }

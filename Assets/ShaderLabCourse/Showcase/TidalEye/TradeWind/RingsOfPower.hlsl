@@ -27,9 +27,9 @@ float2 oathField(float3 p,int folk)
     float band=length(max(box,0.))+min(0.,max(box.x,box.y))-.016;
     // Shoulders widen toward the bezel, which rises out of the ring.
     float2 uv=p.xy*float2(.84,1.);
-    float bevel=folk==3?length(uv):oathFacet(uv,folk==4?6.:8.);
-    float seat=max(bevel-.114,abs(p.z-.406)-.045);
-    float gem=max(bevel+.61*abs(p.z-.46)-.098,abs(p.z-.46)-.051);
+    float bevel=oathFacet(uv,folk==4?6.:(folk==2?8.:12.));
+    float seat=max(bevel-.116+.34*max(0.,abs(p.z-.406)-.032),abs(p.z-.406)-.045);
+    float gem=max(bevel+.65*abs(p.z-.46)-.098,abs(p.z-.46)-.051);
     float setting=min(band,seat);
     return float2(min(setting,gem),gem<setting?2.:(seat<band?1.:0.));
 }
@@ -53,47 +53,64 @@ float3 oathShade(float3 q,float3 rd,float3 n,float part,int folk,float3 jewel,fl
         float border=soft(110.*(ridge-edge));
         float filigree=abs(q.y-.036*sin(phi*18.));
         if(folk==4)filigree=abs(ridge-.072*abs(frac(phi*5.1)-.5));
-        float braid=soft(filigree*98.);
-        colour=lerp(metal,lerp(.17*gold,1.1*gold,saturate(.6+.55*sin(40.*phi))),braid*.77);
-        colour+=border*float3(.35,.24,.115)+.09*spec;
-        colour+=jewel*power*(.18+.60*braid+.33*border);
+        float braid=soft(filigree*94.);
+        float trace=soft((ridge-.031*abs(cos(phi*12.)))*106.);
+        float pin=soft(q.y*93.)*pow(abs(cos(24.*phi)),10.);
+        float etch=saturate(braid+.63*trace);
+        float ribbon=.5+.5*sin(40.*phi+3.*n.y+.57*t);
+        colour=lerp(metal,lerp(.11*gold,1.1*gold,ribbon),etch*.84);
+        colour+=border*float3(.35,.24,.115)+.09*spec+pin*float3(.58,.51,.33);
+        colour+=jewel*power*(.055+.38*etch+.16*border);
     }
     else if(part<1.5)
     {
-        colour=gold*1.07;
-        colour+=.28*soft(170.*(q.z-.44));
+        float grooves=.5+.5*cos(24.*atan2(q.y,q.x+.000001));
+        colour=gold*(.78+.33*grooves);
+        colour+=.34*soft(170.*(q.z-.44))+.19*soft(160.*(q.z-.402));
     }
     else
     {
         // Star-cut facets. The table and the pavilion refract different
         // parts of the lantern reflection as the card turns.
-        float facet=floor(atan2(q.y,q.x+.000001)*1.91);
-        float radial=length(q.xy);
-        float gleam=.56+.44*cos(facet*3.68+4.*r.x+2.*r.y+t);
-        float core=soft(radial*18.);
-        colour=jewel*(.19+.71*gleam+core*.36+power*.54);
-        colour+=(.1+.56*power)*core+spec*.37+soft((gleam-1.)*32.)*.39;
+        float2 uv=q.xy*float2(.84,1.);
+        float radial=length(uv);
+        float az=atan2(uv.y,uv.x+.000001);
+        float sides=folk==4?6.:(folk==2?8.:12.);
+        float cell=az*sides/TWO_PI;
+        float sector=floor(cell+.5);
+        float crown=step(.064,radial);
+        float cut=step(abs(frac(cell+.5)-.5),.48*abs(radial-.057)/.053);
+        float spark=cos((sector+cut*.48+crown*.60)*TWO_PI*3./sides+5.*r.x+2.*r.y+t);
+        float fire=.5+.5*spark;
+        float core=soft(radial*22.);
+        float raylet=pow(abs(cos(az*3.+t*.64)),14.)*core;
+        float girdle=soft((radial-.071)*152.);
+        colour=jewel*(.14+.67*fire+.16*core+.27*power);
+        colour+=float3(.80,.95,1.)*(.14*girdle+.17*spec+.52*pow(fire,14.)+.32*raylet);
+        colour+=power*core*(.32+.52*raylet);
     }
     return colour+fres*float3(.23,.205,.15);
 }
 
-float3 oathSignet(float2 local,float3 ray,float pix,float3 plate,int folk,int index,float strength)
+float3 oathSignet(float2 local,float3 ray,float pix,float3 plate,int folk,int index,float strength,float hover)
 {
     float t=_CardView.z;
     float phase=t*.79+index*1.72;
-    float pitch=.865+.205*sin(phase)+strength*.145;
-    float roll=((index&1)==0?1.:-1.)*.34+.19*sin(phase*.75);
-    if(folk==4)roll*=.60;
-    float3 ro=jewelFrame(float3(local,-.027),pitch,roll);
-    float3 incoming=normalize(float3(.45*ray.xy,min(ray.z,-.74*length(ray.xy))));
+    float pitch=.793+.194*sin(phase)+strength*.058-hover*.10;
+    float direction=((index&1)==0?1.:-1.);
+    float roll=direction*(.34+t*(.41+.061*((uint)index%3u))+.155*sin(phase*.75))+strength*.26;
+    float3 ro=jewelFrame(float3(local,-.027-.065*hover),pitch,roll);
+    // At grazing angles the optical window limits radial displacement;
+    // preserve the separation between the projected bezels.
+    float3 incoming=normalize(float3(.42*ray.xy,min(ray.z,-1.40*length(ray.xy))));
     float3 rd=jewelFrame(incoming,pitch,roll);
-    ro.xz=goldRotate(ro.xz,.29*sin(phase*.9));
-    rd.xz=goldRotate(rd.xz,.29*sin(phase*.9));
+    ro.xz=goldRotate(ro.xz,.50*sin(phase*.9));
+    rd.xz=goldRotate(rd.xz,.50*sin(phase*.9));
     float nearT=-dot(ro,rd);
     float d=length(ro+nearT*rd);
     float3 jewel=oathJewel(folk,index);
-    float shadow=soft(length(local+float2(.025,.071))*2.8);
-    float3 c=plate*(1.-shadow*.42)+jewel*(.045+.19*strength)*soft(d*2.12);
+    float shadow=soft(length(local+float2(.025,.071+.053*hover))*2.8);
+    float3 c=plate*(1.-shadow*.42)+jewel*(.03+.125*strength+.13*hover)*soft(d*2.12);
     if(d>.55)return c;
     float range=sqrt(max(.0,.55*.55-d*d));
     float dist=nearT-range;
@@ -113,6 +130,7 @@ float3 oathSignet(float2 local,float3 ray,float pix,float3 plate,int folk,int in
         oathField(pos+e.yxy,folk).x-oathField(pos-e.yxy,folk).x,
         oathField(pos+e.yyx,folk).x-oathField(pos-e.yyx,folk).x)+float3(0.,0.,1.e-8));
     float3 metal=oathShade(pos,rd,normal,part,folk,jewel,strength,phase);
+    metal+=hover*(metal*.14+jewel*.075);
     return lerp(c,metal,1.-smoothstep(.02*pix,.84*pix,best));
 }
 
@@ -123,47 +141,82 @@ float3 RingsOfPower(float2 p,float3 ray,float pix,float3 paper,int folk)
     float2 q=p-float2(0.,.254);
     float radius=length(q);
     float3 tint=folk==2?float3(.48,.72,1.):(folk==3?float3(.20,.90,.80):float3(1.,.49,.125));
-    float orbit=folk==3?.278:.407;
+    float orbit=folk==3?.305:.419;
+    int satellites=folk==3?count:count-1;
+    float drift=.204*t+.097*sin(t*.86)+.18*_Kindle;
     float nearest=100.;
     int chosen=0;
     float size=1.;
     float2 local=0.;
-    float power=0.;
-    // Only the closest signet needs a 3D intersection. Resolve placement
-    // before tracing so the cost does not grow by nine ray marches per pixel.
+    float power=0.,hover=0.;
+    // Keep the stations on a common moving axis. With the shortest pitch
+    // of 45 degrees, even an enlarged outer band clears its neighbours.
+    float2 cursor=_CardTouch.xy-float2(0.,.254);
     [loop] for(int i=0;i<count;i++)
     {
         bool centre=i==0 && folk!=3;
-        float angle=TWO_PI*(folk==3?i/3.:(i-1.)/(count-1.));
-        angle+=.078*sin(.55*t)+.19*_Kindle;
-        float2 basePos=centre?float2(0.,0.):float2(sin(angle),cos(angle))*(orbit+.008*sin(t*1.5+i));
-        basePos.y*=.96;
-        basePos.y+=.009*sin(t*1.53+2.*i);
-        float scale=folk==3?.459:(centre?.408:(folk==4?.302:.255));
-        float lit=smoothstep(0.,.18,_Kindle-.82*i/(count-1.));
-        float2 offset=(q-basePos)/(scale*(1.+lit*.045));
+        float angle=drift+TWO_PI*(folk==3?i:i-1.)/satellites;
+        float2 basePos=centre?float2(0.,0.):float2(sin(angle),cos(angle))*(orbit+.005*sin(t*1.5+i));
+        basePos.y*=.963;
+        float scale=folk==3?.413:(centre?.374:(folk==4?.279:.241));
+        float reach=length(cursor-basePos)/scale;
+        float focus=_CardTouch.z*(1.-smoothstep(.26,.588,reach));
+        float lit=smoothstep(0.,.20,_Kindle-.80*i/(count-1.));
+        basePos.y+=.013*focus;
+        scale*=1.+.082*focus+.024*lit;
+        float2 offset=(q-basePos)/scale;
         float dst=dot(offset,offset);
         if(dst<nearest)
         {
-            nearest=dst;chosen=i;local=offset;size=scale;power=lit;
+            nearest=dst;chosen=i;local=offset;size=scale;
+            power=lit;hover=focus;
         }
     }
-    // Fine moving engraved orbits with a pulse of light through the knots.
-    float a=atan2(q.y,q.x+.000001);
-    float phase=a*(folk==4?6.:(folk==2?8.:3.))+t*.58;
-    float pattern=abs(radius-orbit-.028*sin(phase));
-    float filigree=soft(pattern/max(pix,.0016))+.57*soft((radius-orbit+.022*sin(phase))/max(pix,.0013));
-    float wave=soft((radius-.61*_Kindle)*17.)*_Kindle;
-    float sparks=cinders(q,t*.47,13.);
-    float3 c=paper+filigree*(float3(.29,.21,.105)+_Kindle*tint*.5);
-    c+=tint*(wave*.32+(.085+_Kindle*.18)*soft(radius*3.6)+sparks*(.5+_Kindle));
+    // A travelling star touches each station and a fading trail follows it.
+    float2 ellipse=float2(q.x,q.y/.963);
+    float a=atan2(ellipse.x,ellipse.y+.000001)-drift;
+    float phase=a*satellites;
+    float phaseOffset=sin(phase)*.024;
+    float band=length(ellipse)-orbit;
+    float trace=band-phaseOffset;
+    float width=max(pix,.0017);
+    float chain=soft(trace/width)+.54*soft((band+phaseOffset)/width);
+    float beacon=a-t*.88-1.28*_Kindle;
+    float pulse=soft(sin(beacon*.5)*7.5);
+    float stars=pow(saturate(cos(phase*2.+PI)),12.)*soft(band*121.);
+    float level=max(_Kindle,_CardTouch.w*.32);
+    float3 c=paper+chain*(float3(.24,.19,.102)+tint*(.13+.18*level));
+    c+=tint*(.39+.31*level)*pulse*soft(trace*55.);
+    c+=(.43+.57*tint)*(.57*pulse*chain+.38*stars);
+    c+=tint*((.047+.084*level)*soft(radius*3.6)+cinders(q,t*.47,13.)*(.37+.62*level));
+    // Elven leaves, forged hexagons and the spokes of a silver wheel.
+    float magic;
+    if(folk==3)
+    {
+        float blossom=abs(cos(3.*a+.63*t));
+        float stem=radius-.147*blossom*level;
+        magic=soft(stem*152.)+.24*soft(stem*34.);
+    }
+    else if(folk==4)
+    {
+        float hex=radius*cos((frac(a*6./TWO_PI+.5)-.5)*TWO_PI/6.);
+        float beat=hex-.219-.061*frac(.67*t);
+        magic=soft(beat*105.)*soft((beat-hex+.249)*40.)+.64*soft((hex-.284)*187.);
+    }
+    else
+    {
+        float spokes=soft(sin(phase*.5)*radius*109.);
+        float flash=soft((frac(radius*3.6-.98*t)-.5)*7.);
+        magic=spokes*(.58+flash)*smoothstep(.09,.18,radius)*(1.-smoothstep(.28,.44,radius));
+    }
+    c+=tint*level*(.34*magic+.21*soft((radius-.59*level)*27.));
     if(nearest<.67)
     {
-        c=oathSignet(local,ray,pix/size,c,folk,chosen,power);
+        c=oathSignet(local,ray,pix/size,c,folk,chosen,power,hover);
         // As each oath answers, a glint crosses the band then fades.
         float flash=4.*power*(1.-power);
         float sweep=soft((local.x-.4*local.y+.52-1.04*power)*13.);
-        c+=(.44+.56*tint)*flash*(.18+.45*sweep)*(1.-smoothstep(.35,.58,length(local)));
+        c+=(.44+.56*tint)*flash*(.088+.34*sweep)*(1.-smoothstep(.35,.58,length(local)));
     }
     return c;
 }
