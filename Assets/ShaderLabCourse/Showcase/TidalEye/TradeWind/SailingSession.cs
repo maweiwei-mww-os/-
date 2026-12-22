@@ -112,6 +112,11 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 weather.Storm,weather.Rain,voyage.Speed+voyage.Torrent*5,weather.Flash,reef.Wet);
             if(chart || paused)return;
             if(passage.InShot)reef.Surface(true);
+            if(!passage.InShot && Input.GetKeyDown(KeyCode.G))
+            {
+                if(reef.Following && reef.Diving)reef.Surface();
+                else reef.Follow(voyage.Position);
+            }
             if(!paused && !passage.InShot && Input.GetKeyDown(KeyCode.V))reef.Toggle();
             if(Input.GetKeyDown(KeyCode.C) || action==TideAction.Camera)SetView((cameraMode+1)%3);
             if(Input.GetKeyDown(KeyCode.F))SetView(1);
@@ -142,6 +147,8 @@ namespace ShaderLabCourse.Showcase.TradeWind
             int trim=(Down(KeyCode.W,KeyCode.UpArrow)?1:0)-(Down(KeyCode.S,KeyCode.DownArrow)?1:0);
             int trimTap=(Tap(KeyCode.W,KeyCode.UpArrow)?1:0)-(Tap(KeyCode.S,KeyCode.DownArrow)?1:0);
             int wheelTap=(Tap(KeyCode.A,KeyCode.LeftArrow)?1:0)-(Tap(KeyCode.D,KeyCode.RightArrow)?1:0);
+            if(reef.Following && (wheel!=0 || trim!=0 || Input.GetKeyDown(KeyCode.Space)))
+                reef.Surface();
             if(!passage.InShot)voyage.Nudge(trimTap,wheelTap);
             if(action==TideAction.Ping || Input.GetKeyDown(KeyCode.E))
             {

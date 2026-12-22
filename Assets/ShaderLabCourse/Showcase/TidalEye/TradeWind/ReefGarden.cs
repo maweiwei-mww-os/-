@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using static UnityEngine.Mathf;
 using V = UnityEngine.Vector3;
@@ -17,9 +18,61 @@ namespace ShaderLabCourse.Showcase.TradeWind
             return patch.mesh.Bake("Reef garden " + index);
         }
 
+        // The same reef is drawn repeatedly in the colour and shadow passes.
+        // Share ring vertices for continuous lobes and cylindrical coral normals.
+        sealed class Skin
+        {
+            readonly List<V> points = new List<V>(44000), normals = new List<V>(44000);
+            readonly List<Color32> colors = new List<Color32>(44000);
+            readonly List<Vector2> sway = new List<Vector2>(44000);
+            readonly List<int> indices = new List<int>(94000);
+            readonly Dictionary<string,Color32> palette = new Dictionary<string,Color32>();
+
+            public int Point(V p,V normal,string tone,float wind)
+            {
+                if(!palette.TryGetValue(tone,out var color))
+                {
+                    ColorUtility.TryParseHtmlString("#"+tone,out Color value);
+                    palette.Add(tone,color=value);
+                }
+                int i=points.Count;
+                points.Add(p);normals.Add(normal);colors.Add(color);sway.Add(new Vector2(wind,0));
+                return i;
+            }
+            public void Triangle(int a,int b,int c)
+            {
+                indices.Add(a);indices.Add(b);indices.Add(c);
+            }
+            public void Band(int a,int b,int c,int d)
+            {
+                Triangle(a,b,c);Triangle(a,c,d);
+            }
+            public void Face(V a,V b,V c,string color,float wa,float wb,float wc)
+            {
+                V n=V.Cross(b-a,c-a).normalized;
+                Triangle(Point(a,n,color,wa),Point(b,n,color,wb),Point(c,n,color,wc));
+            }
+            public void Tri(V a,V b,V c,string color,float wind=0)
+                =>Face(a,b,c,color,wind,wind,wind);
+            public void Quad(V a,V b,V c,V d,string color,float w=0)
+                =>Strip(a,b,c,d,color,w,w);
+            public void Strip(V a,V b,V c,V d,string color,float w,float top)
+            {
+                V n=V.Cross(b-a,d-a).normalized;
+                Band(Point(a,n,color,w),Point(b,n,color,top),Point(c,n,color,top),Point(d,n,color,w));
+            }
+            public Mesh Bake(string label)
+            {
+                var m=new Mesh{name=label,hideFlags=HideFlags.HideAndDontSave};
+                if(points.Count>65535)m.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;
+                m.SetVertices(points);m.SetNormals(normals);m.SetColors(colors);m.SetUVs(0,sway);
+                m.SetTriangles(indices,0);m.UploadMeshData(true);return m;
+            }
+        }
+
         sealed class Patch
         {
-            public readonly InkMesh mesh = new InkMesh();
+            public readonly Skin mesh = new Skin();
             readonly System.Random random;
             readonly int variant;
             static readonly V Y = V.up;
@@ -27,15 +80,15 @@ namespace ShaderLabCourse.Showcase.TradeWind
 
             // The three colonies share a few pigments, but their dominant
             // colour and the order of the large silhouettes change each time.
-            static readonly string[] Dark = {"84234D","AC441F","722871","682958","B03841","793232"};
-            static readonly string[] Body = {"F03551","FF8D20","C04CDE","FC5C99","FF6651","D94B25"};
-            static readonly string[] Rim  = {"FF9E85","FFDD5A","FFA4EC","FFC897","FFBC59","FFAA38"};
-            static readonly string[] Bud  = {"FFD4BC","FFF4AE","FFD9FE","FFE9C6","FFFFA2","FFE8A6"};
+            static readonly string[] Dark = {"69293C","843F2B","552E50","753948","943E36","682C26"};
+            static readonly string[] Body = {"D75350","DD873E","995D9B","DB757F","E86A47","C5582D"};
+            static readonly string[] Rim  = {"F2957A","FFC76B","D98BB3","F8AA90","FAA55B","EE943C"};
+            static readonly string[] Bud  = {"FDD2A7","FFE398","F4CACA","FFE3B9","FFDE97","F9BE71"};
             static readonly string[] Basalt = {"284456","213D4A","344D58","344F59","394457"};
             static readonly string[] Crust = {"567979","607974","578683","4F6967","417678"};
             static readonly string[] Algae = {"54885D","6E9364","558278","44897A","5A986D"};
-            static readonly string[] Grass = {"189365","0A885F","1AA586","119A6E","29A453"};
-            static readonly string[] Lime = {"6ED891","97E861","68D89C","47DDBC","86D963"};
+            static readonly string[] Grass = {"297450","2D7659","388579","3C7959","618D3C"};
+            static readonly string[] Lime = {"6AB879","A7C561","7ABC87","5BB697","96B452"};
             static readonly string[] Sand = {"CFAE7D","DAB781","D2C594","A69E7D","C2A877"};
 
             public Patch(int index)
@@ -50,8 +103,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
 
             void Strip(V a,V b,V c,V d,string color,float low,float high)
             {
-                mesh.Face(a,b,c,color,low,high,high);
-                mesh.Face(a,c,d,color,low,high,low);
+                mesh.Strip(a,b,c,d,color,low,high);
             }
 
             // Branch sections overlap at the joints. Only the final ivory
@@ -61,45 +113,59 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 V axis=(b-a).normalized;
                 V u=V.Cross(axis,Abs(axis.y)>.9f?V.right:Y).normalized;
                 V v=V.Cross(u,axis);
-                V old=u;
-                for(int i=1;i<=sides;i++)
+                int first=0,prev=0,apex=tip==0?mesh.Point(b,axis,color,wb):-1;
+                for(int i=0;i<sides;i++)
                 {
                     float f=i*Tau/sides;
-                    V q=i==sides?u:u*Cos(f)+v*Sin(f);
-                    if(tip==0)mesh.Face(a+r*old,b,a+r*q,color,wa,wb,wa);
-                    else Strip(a+r*old,b+tip*old,b+tip*q,a+r*q,color,wa,wb);
-                    old=q;
+                    V q=u*Cos(f)+v*Sin(f);
+                    V n=(q+axis*(tip>0?.18f:.68f)).normalized;
+                    int lo=mesh.Point(a+r*q,n,color,wa);
+                    if(tip>0)mesh.Point(b+tip*q,n,color,wb);
+                    if(i==0)first=lo;
+                    else if(tip==0)mesh.Triangle(prev,apex,lo);
+                    else mesh.Band(prev,prev+1,lo+1,lo);
+                    prev=lo;
                 }
+                if(tip==0)mesh.Triangle(prev,apex,first);
+                else mesh.Band(prev,prev+1,first+1,first);
             }
 
-            // A deeply undercut shelf. Colour strata follow the uneven
-            // erosion line, with encrusting algae only on the sunward lips.
+            // Low-frequency lobes are coherent from the foot to the cap.
+            // Tidal staining blends upward into crustose algae.
             void Shelf(V p,float rx,float rz,float h,int count)
             {
-                V skew=Ray(R(0,Tau))*Min(rx,rz)*.13f;
+                bool large=count>8;
+                count=large?count+6:count+1;
+                V skew=Ray(R(0,Tau))*Min(rx,rz)*.19f;
                 float phase=R(0,Tau);
-                string bed=Pick(Basalt),top=Pick(Crust);
-                var baseRing=new V[count];
-                var ledge=new V[count];
+                string bed=Pick(Basalt),top=Pick(Crust),algae=Pick(Algae);
+                var strip=new int[count,5];
                 var rim=new V[count];
-                var cap=new V[count];
+                int centre=mesh.Point(p+Y*h,Y,top,-1);
                 for(int k=0;k<count;k++)
                 {
-                    float f=phase+(k+R(-.19f,.19f))*Tau/count;
-                    V q=new V(rx*Cos(f),0,rz*Sin(f))*R(.82f,1.06f);
-                    baseRing[k]=p+q*.8f-Y*.27f;
-                    ledge[k]=p+q*.86f+Y*(h*R(.13f,.44f));
-                    rim[k]=p+q+Y*(h*R(.49f,.76f))+skew;
-                    cap[k]=p+q*R(.53f,.78f)+Y*(h*R(.81f,.99f))+skew;
+                    float f=phase+(k+R(-.1f,.1f))*Tau/count;
+                    float ridge=.11f*Sin(3*f+phase)+.059f*Sin(5*f-phase)+R(-.04f,.04f);
+                    float step=.07f*Sin(2*f+phase)+.05f*Sin(5*f+phase);
+                    V q=new V(rx*Cos(f),0,rz*Sin(f))*(1+ridge);
+                    V outward=new V(rz*Cos(f),0,rx*Sin(f)).normalized;
+                    V slope=(outward+Y*.88f).normalized;
+                    rim[k]=p+q*.94f+Y*h*(.52f+step)+skew*.68f;
+                    V lip=p+q*(.8f+step*.39f)+Y*h*(.78f+step)+skew;
+                    V cap=p+q*(.49f+step*.52f)+Y*h*(.948f+.51f*step)+skew*.8f;
+                    strip[k,0]=mesh.Point(p+q*.92f-Y*.26f,outward,"182C38",-1);
+                    strip[k,1]=mesh.Point(p+q+Y*h*(.18f+step)+skew*.26f,outward,bed,-1);
+                    strip[k,2]=mesh.Point(rim[k],(outward+Y*.35f).normalized,bed,-1);
+                    strip[k,3]=mesh.Point(lip,slope,top,-1);
+                    strip[k,4]=mesh.Point(cap,(outward*.32f+Y).normalized,ridge>.02f?algae:top,-1);
                 }
                 for(int k=0;k<count;k++)
                 {
                     int j=(k+1)%count;
-                    mesh.Quad(baseRing[k],ledge[k],ledge[j],baseRing[j],bed,-1);
-                    mesh.Quad(ledge[k],rim[k],rim[j],ledge[j],Pick(Basalt),-1);
-                    mesh.Quad(rim[k],cap[k],cap[j],rim[j],Pick(Crust),-1);
-                    mesh.Tri(cap[k],p+Y*h,cap[j],random.Next(3)==0?Pick(Algae):top,-1);
-                    if(count>=9 && k%3==0)
+                    for(int level=0;level<4;level++)
+                        mesh.Band(strip[k,level],strip[k,level+1],strip[j,level+1],strip[j,level]);
+                    mesh.Triangle(strip[k,4],centre,strip[j,4]);
+                    if(large && k%4==0)
                     {
                         // Short tufts of living fringe sit directly on the
                         // eroded rim. A different aspect for each outcrop
@@ -118,11 +184,6 @@ namespace ShaderLabCourse.Showcase.TradeWind
                             mesh.Face(mid-cross,tip,mid+cross,"66C274",.15f,.41f,.15f);
                         }
                     }
-                    if(k%3!=0)
-                    {
-                        V tip=V.Lerp(cap[k],rim[k],R(.34f,.98f))+Y*.006f;
-                        mesh.Tri(cap[k]+Y*.006f,tip,cap[j]+Y*.006f,Pick(Algae),-1);
-                    }
                 }
             }
 
@@ -133,30 +194,33 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 V root=p+Y*scale*.22f;
                 Branch(p,root,.105f*scale,.09f*scale,Dark[shade],0,.016f,6);
                 float phase=R(0,Tau);
-                for(int j=0;j<6;j++)
+                int forks=random.Next(5,8);
+                for(int j=0;j<forks;j++)
                 {
-                    V dir=Ray(phase+j*2.4f);
+                    V dir=Ray(phase+j*2.4f+R(-.19f,.19f));
                     V side=V.Cross(Y,dir);
                     V elbow=root+scale*(dir*R(.15f,.33f)+Y*R(.11f,.26f));
                     V end=elbow+scale*(dir*R(.11f,.32f)+Y*R(.07f,.23f));
                     V start=j%2==0?root:V.Lerp(p,root,.72f);
-                    Branch(start,elbow,scale*.078f,scale*.062f,Dark[shade],.013f,.035f,5);
-                    Branch(elbow,end,scale*.068f,scale*.037f,Body[shade],.035f,.057f,5);
+                    Branch(start,elbow,scale*.064f,scale*.044f,Dark[shade],.013f,.035f,5);
+                    Branch(elbow,end,scale*.049f,scale*.028f,Body[shade],.035f,.057f,5);
                     for(int k=0;k<4;k++)
                     {
                         float t=k/3f;
                         V basePoint=V.Lerp(elbow,end,t);
                         V outward=dir*R(-.035f,.14f)+side*R(.05f,.19f)*(k%2==0?-1:1);
                         V knuckle=basePoint+(outward+Y*R(.09f,.18f))*scale;
-                        V tip=knuckle+scale*(outward*.43f+Y*R(.08f,.25f));
+                        V tip=knuckle+scale*(outward*.52f+Y*R(.09f,.29f));
+                        V bud=tip+scale*(outward*.19f+Y*.042f);
                         float w=Lerp(.035f,.057f,t);
-                        Branch(basePoint,knuckle,.041f*scale,.032f*scale,Body[shade],w,.072f);
-                        Branch(knuckle,tip,.034f*scale,.023f*scale,Rim[shade],.072f,.1f);
-                        Branch(tip,tip+Y*.047f*scale,.024f*scale,0,Bud[shade],.1f,.112f);
-                        if(k%2!=0)continue;
-                        V spur=knuckle+scale*(Y*.092f+dir*.073f-outward*.4f);
-                        Branch(knuckle,spur,.026f*scale,.018f*scale,Body[shade],.072f,.09f);
-                        Branch(spur,spur+Y*.041f*scale,.019f*scale,0,Rim[shade],.09f,.1f);
+                        Branch(basePoint,knuckle,.034f*scale,.023f*scale,Body[shade],w,.072f);
+                        Branch(knuckle,tip,.025f*scale,.014f*scale,Rim[shade],.072f,.1f);
+                        Branch(tip,bud,.014f*scale,0,Bud[shade],.1f,.112f);
+                        V spur=knuckle+scale*(Y*R(.06f,.16f)+dir*.083f-outward*.47f);
+                        Branch(knuckle,spur,.019f*scale,.011f*scale,Body[shade],.072f,.09f,3);
+                        Branch(spur,spur+Y*.047f*scale,.012f*scale,0,Rim[shade],.09f,.1f,3);
+                        if(k%2==0)Branch(V.Lerp(knuckle,tip,.59f),tip+side*.089f*scale,
+                            .012f*scale,0,Bud[shade],.088f,.102f,3);
                     }
                 }
             }
@@ -168,7 +232,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 V side=Ray(angle),normal=V.Cross(side,Y);
                 V foot=p+Y*.21f*scale;
                 Branch(p,foot,.082f*scale,.05f*scale,Dark[shade],0,.015f,5);
-                const int rays=11, steps=7;
+                const int rays=10, steps=7;
                 var nodes=new V[rays,steps+1];
                 float bend=R(-.33f,.33f);
                 for(int i=0;i<rays;i++)
@@ -180,8 +244,8 @@ namespace ShaderLabCourse.Showcase.TradeWind
                     {
                         float t=j/(float)steps;
                         float a=u*1.19f+R(-.07f,.07f);
-                        float spread=Sin(a)*1.04f+bend*t;
-                        float rise=.38f+.84f*Cos(a)+R(-.044f,.044f);
+                        float spread=Sin(a)*(.94f+.12f*Sin(2.8f*t))+bend*t;
+                        float rise=.32f+.8f*Cos(a)+R(-.044f,.044f);
                         V curl=normal*(.14f*Sin(5*u+t*4)+.15f*u*u);
                         V pt=foot+scale*t*reach*(side*spread+Y*rise+curl);
                         V prev=nodes[i,j-1];
@@ -190,7 +254,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
                         float r=scale*(.034f-.025f*t);
                         string tone=j<3?Dark[shade]:j<6?Body[shade]:Rim[shade];
                         Branch(prev,pt,r+scale*.005f,r,tone,w0,w,3);
-                        if(i>0 && j>2 && random.Next(4)!=0)
+                        if(i>0 && j>2 && random.Next(3)==0)
                         {
                             int k=j>3 && random.Next(3)==0?j-1:j;
                             V mate=nodes[i-1,k];
@@ -203,6 +267,11 @@ namespace ShaderLabCourse.Showcase.TradeWind
                         V shoot=pt+scale*(Y*R(.07f,.17f)+side*(.071f*u+R(-.09f,.09f)));
                         Branch(pt,shoot,scale*.014f,scale*.008f,Rim[shade],w,w+.01f,3);
                         Branch(shoot,shoot+Y*.031f*scale,scale*.011f,0,Bud[shade],w+.01f,w+.015f,3);
+                        if(j>5)
+                        {
+                            V split=shoot+scale*(normal*.026f+side*R(-.098f,.088f)+Y*R(.043f,.13f));
+                            Branch(V.Lerp(pt,shoot,.54f),split,scale*.009f,0,Rim[shade],w+.0054f,w+.021f,3);
+                        }
                     }
                 }
             }
@@ -211,25 +280,26 @@ namespace ShaderLabCourse.Showcase.TradeWind
             void Table(V p,float scale,int shade)
             {
                 float phase=R(0,Tau);
-                for(int j=0;j<4;j++)
+                int layers=random.Next(3,5);
+                for(int j=0;j<layers;j++)
                 {
                     V dir=Ray(phase+j*2.4f);
-                    V root=p+scale*(dir*R(.13f,.32f)+Y*(.19f+j*.118f));
+                    V root=p+scale*(dir*R(.19f,.38f)+Y*(.17f+j*.13f+R(-.05f,.05f)));
                     float size=scale*R(.38f,.58f)*(1-j*.066f);
                     Branch(p,root,.113f*scale,.069f*scale,Dark[shade],0,.023f,5);
-                    const int n=16;
+                    const int n=23;
                     var lip=new V[n];
                     var inside=new V[n];
                     V tilt=Y*R(-.21f,.21f);
                     for(int i=0;i<n;i++)
                     {
                         float a=i*Tau/n;
-                        float wave=.071f*Sin(3*a+phase)+.044f*Cos(7*a-phase);
+                        float wave=.106f*Sin(3*a+phase+j)+.051f*Cos(7*a-phase)+.019f*Sin(11*a);
                         V dr=Ray(a);
-                        float r=.92f+wave+R(-.045f,.045f);
+                        float r=.81f+wave+.23f*V.Dot(dir,dr)+R(-.045f,.045f);
                         V rise=Y*(.23f+wave)+tilt*V.Dot(dir,dr);
                         lip[i]=root+size*(dr*r+rise);
-                        inside[i]=root+size*(dr*r*.84f+rise*.68f);
+                        inside[i]=root+size*(dr*r*.91f+rise*.74f);
                     }
                     for(int i=0;i<n;i++)
                     {
@@ -319,6 +389,42 @@ namespace ShaderLabCourse.Showcase.TradeWind
                         string color=i<2?"176350":i<4?shadow:tip;
                         Strip(lastA,a,b,lastB,color,lastW,w);
                         lastA=a;lastB=b;lastW=w;
+                    }
+                }
+            }
+
+            // A narrow midrib carries two independently undulating leaf margins.
+            // All three vertices of each cross-section use the same flow weight.
+            void Kelp(V p,float height)
+            {
+                float phase=R(0,Tau);
+                string spine=Pick(Lime),leaf=Pick(Grass);
+                for(int k=0;k<6;k++)
+                {
+                    float a=phase+k*2.4f;
+                    V drift=Ray(a);
+                    V root=p+drift*R(.04f,.24f)-Y*.09f;
+                    float span=R(.47f,1)*height, width=R(.038f,.078f);
+                    int prev=0;
+                    for(int n=0;n<=10;n++)
+                    {
+                        float t=n*.1f;
+                        float phi=a+6.6f*t;
+                        float r=width*(.06f+Sin(t*PI));
+                        V edge=Ray(a+1.57f+.78f*Sin(phi));
+                        V dir=V.Cross(edge,Y);
+                        V axis=root+span*t*(Y*(1-.18f*t)+drift*(.19f+.11f*Sin(phi))+V.right*.23f*t);
+                        string margin=n==0?"154A43":n<9?leaf:spine;
+                        float w=.86f*t*t;
+                        int v=mesh.Point(axis-edge*r*(1+.23f*Sin(29*t+phase)),dir,margin,w);
+                        mesh.Point(axis+dir*.31f*r,dir,n<4?leaf:spine,w);
+                        mesh.Point(axis+edge*r*(1+.18f*Cos(23*t+a)),dir,margin,w);
+                        if(n>0)
+                        {
+                            mesh.Band(prev,v,v+1,prev+1);
+                            mesh.Band(prev+1,v+1,v+2,prev+2);
+                        }
+                        prev=v;
                     }
                 }
             }
@@ -440,20 +546,21 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 V along=V.right*orientation;
                 int shape=(index+variant+(bank<0?1+variant%2:0))%3;
                 int color=(index*5+variant*2)%6;
-                int complement=(color+2+variant)%6;
-                float radius=R(1.38f,1.86f);
-                Shelf(p,radius,R(1.19f,1.54f),h,13);
+                int complement=(color+random.Next(1,4))%6;
+                float radius=R(1.03f,1.88f);
+                Shelf(p,radius,R(.88f,1.59f),h,13);
                 V foot=p+Y*(h*.79f);
                 if(shape==0)Staghorn(foot,R(1.12f,1.29f),color);
                 else if(shape==1)Fan(foot,R(1.02f,1.14f),R(-.97f,.97f),color);
                 else Table(foot,R(1.23f,1.51f),color);
 
                 // The terrace projects towards the viewer in the channel.
-                V near=p-land*1.31f-along*.46f;
+                V near=p-land*R(.94f,1.42f)-along*R(-.33f,.68f);
                 float low=R(.31f,.69f);
-                Shelf(near,.95f,.82f,low,9);
-                Sponge(near+Y*(low*.78f)-land*.21f,R(.77f,1.19f),complement);
-                V spur=p+along*1.39f-land*.57f;
+                Shelf(near,R(.71f,1.08f),R(.64f,.87f),low,9);
+                if((index+variant)%3==0)Kelp(near+Y*low*.90f,R(1.19f,1.53f));
+                else Sponge(near+Y*(low*.78f)-land*.21f,R(.71f,1.03f),complement);
+                V spur=p+along*R(1.13f,1.59f)-land*R(-.73f,.98f);
                 float middle=h*R(.43f,.81f);
                 Shelf(spur,.93f,.86f,middle,10);
                 V joint=spur+Y*(middle*.83f);
@@ -461,17 +568,18 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 else if(shape==1)Staghorn(joint,.75f,(color+4)%6);
                 else Fan(joint,.79f,R(.64f,1.72f),(color+3)%6);
 
-                for(int k=0;k<5;k++)
+                for(int k=0;k<4;k++)
                 {
                     V d=Ray(2.4f*k+index);
-                    V ridge=p+d*R(1.09f,1.55f);
-                    Shelf(ridge,R(.34f,.73f),R(.38f,.72f),h*R(.24f,.65f),7);
+                    V ridge=p+d*R(1.26f,1.93f);
+                    Shelf(ridge,R(.34f,.83f),R(.38f,.72f),h*R(.24f,.65f),7);
                 }
-                for(int k=0;k<5;k++)
+                Kelp(p+land*1.45f+along*.61f,R(1.46f,2.39f));
+                for(int k=0;k<3;k++)
                 {
                     V d=Ray(R(0,Tau));
                     V patch=p+along*R(-1.38f,1.38f)+d*.24f+land*R(.91f,1.42f);
-                    Seagrass(patch,R(.78f,1.51f),10);
+                    Seagrass(patch,R(.63f,1.38f),8);
                 }
                 for(int k=0;k<4;k++)
                 {
@@ -479,8 +587,8 @@ namespace ShaderLabCourse.Showcase.TradeWind
                     Seagrass(grass,R(.57f,.94f),8);
                 }
                 V beach=p-land*R(1.98f,2.31f)+along*R(-1,1);
-                Star(beach,R(.19f,.34f));
-                Scallop(beach+along*R(.48f,.88f),R(.16f,.29f));
+                if(random.Next(3)==0)Star(beach,R(.17f,.31f));
+                if(random.Next(2)==0)Scallop(beach+along*R(.48f,.88f),R(.16f,.29f));
                 for(int k=0;k<12;k++)
                 {
                     V p1=beach+along*R(-1.28f,1.43f)-land*R(-.43f,.33f);
@@ -511,9 +619,9 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 for(int i=0;i<6;i++)
                 {
                     int bank=i<3?1:-1;
-                    float x=(i%3-1)*5.02f+bank*.42f+R(-.39f,.39f);
-                    float z=bank*(4.88f+.59f*Sin(1.75f*i+variant)+R(-.17f,.17f));
-                    float height=R(.72f,1.12f)+.24f*Cos((i+variant)*2.42f);
+                    float x=(i%3-1)*4.8f+bank*.42f+R(-.98f,.98f);
+                    float z=bank*(4.69f+.94f*Sin(1.75f*i+variant)+R(-.52f,.52f));
+                    float height=R(.64f,1.28f)+.18f*Cos((i+variant)*2.42f);
                     Outcrop(new V(x,0,z),bank,i,height);
                 }
                 // Low solitary colonies feather the transitions across tiles.
@@ -523,8 +631,8 @@ namespace ShaderLabCourse.Showcase.TradeWind
                     V p=new V(R(-7.17f,7.17f),0,side*R(2.08f,3.34f));
                     if(j%2==0)
                     {
-                        Scallop(p,R(.19f,.27f));
-                        Star(p+V.right*.43f,R(.13f,.19f));
+                        if(random.Next(2)==0)Scallop(p,R(.13f,.24f));
+                        else Star(p,R(.14f,.23f));
                     }
                     else
                     {

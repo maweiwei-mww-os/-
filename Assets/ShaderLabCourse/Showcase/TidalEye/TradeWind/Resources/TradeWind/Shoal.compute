@@ -8,6 +8,7 @@ Texture2D<float4> _Water;
 SamplerState sampler_Water;
 float4 _Map,_Boat,_Step; // t, dt, speed / 12, reset
 float3 _Observer;
+float4 _Bells[14]; // centres and radii of the local medusa colony
 float hash(float x){return frac(sin(x*37.59+.38)*14371.8);}
 float3 safeUnit(float3 v){return v*rsqrt(max(.0001,dot(v,v)));}
 
@@ -24,19 +25,19 @@ void Swim(uint3 thread : SV_DispatchThreadID)
     if(group==0)target=float3(1.4,-1.83,-2.21);
     if(group==2)target=float3(-13.8,-2.02,9.1);
     if(group==3)target=float3(20.4,-2.32,-6.4);
-    if(group==4)target=float3(-.73,-2.60,-4.74);
+    if(group==4)target=float3(.96,-2.85,-1.89);
     if(group==5)target=float3(4.9,-2.13,3.42);
     if(group==7)target=float3(-17.6,-2.91,-4.2);
     if(ray)target=float3(3.+(id-124)*6.,-2.8,3.2-(id-124)*2.8);
     target+=float3(3.6*sin(cycle),.39*sin(.88*cycle),2.6*cos(cycle));
-    if(group==6)target=float3(-1.1+1.15*sin(cycle),-3.11+.23*cos(cycle),-3.56+.91*cos(cycle));
+    if(group==6)target=float3(1.2+1.63*sin(cycle),-3.11+.23*cos(cycle),-4.16+1.36*cos(cycle));
     // Wrap around a broad cell, never lock fish movement to the chase camera.
     float2 cell=floor((_Boat.xy+float2(60,0)-target.xz+float2(26,16))/float2(52,32));
     target.xz+=cell*float2(52,32)-float2(60,0);
     float3 tangent=float3(cos(cycle),.105*cos(.88*cycle),-.86*sin(cycle));
     float size=lerp(.246,.487,seed);
-    if(id>=64)size*=1.4;
-    if(id>=96)size*=1.04;
+    if(id>=64)size*=.84;
+    if(id>=96)size*=.89;
     if(ray)size=1.51+seed*.83;
     FishState fish;
     if(_Step.w>.5){
@@ -65,6 +66,18 @@ void Swim(uint3 thread : SV_DispatchThreadID)
     float3 offset=p-_Observer;
     float caution=1.-smoothstep(.82+size,2.27+size,length(offset));
     cruise+=safeUnit(offset)*caution*7.1;
+    // Steer around the translucent canopy and the trailing oral arms. Test a
+    // short distance ahead so a school turns before touching the membrane.
+    [loop]for(int k=0;k<14;k++)
+    {
+        float4 bell=_Bells[k];
+        float3 rel=p-bell.xyz;
+        rel.y-=clamp(rel.y,-1.49*bell.w,.12*bell.w);
+        float guard=bell.w*(rel.y<-.21?.73:1.)+size*.46;
+        float near=1.-smoothstep(guard,guard+.87,length(rel+.29*vel));
+        cruise+=safeUnit(rel)*near*7.;
+        if(_Step.w>.5)p+=safeUnit(rel)*max(0.,guard-length(rel));
+    }
     cruise+=float3(wake.x,sin(seed*16+t*1.43)*.21,wake.y)*.43;
     float3 steering=safeUnit(lerp(cruise,escape*5,danger));
     float speed=(ray?1.12:1.04+.46*h)+danger*(1.5+_Step.z*2.5)+wake.a*1.9;

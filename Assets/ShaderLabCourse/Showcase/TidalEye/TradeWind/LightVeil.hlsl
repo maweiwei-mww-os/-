@@ -14,6 +14,7 @@ float3 emitter(float2 uv)
     // bloom when one channel escapes the printable range, even at twilight.
     float peak=max(max(c.r,c.g),c.b);
     float charge=max(smoothstep(.855,1.21,high),smoothstep(1.03,1.48,peak));
+    charge=max(charge,smoothstep(.57,1.06,peak)*_Dive.y);
     return max(0.,c.rgb-.17)*charge;
 }
 float4 sunVeil(Canvas i):SV_Target

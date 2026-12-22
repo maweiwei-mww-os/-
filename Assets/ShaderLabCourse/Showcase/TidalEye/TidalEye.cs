@@ -61,7 +61,13 @@ namespace ShaderLabCourse.Showcase
             }
             lastWeather=(int)weather;
             session.voyage.Weather.Select(lastWeather);
-            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-whalesong")>=0)ToggleSong();
+            var args=System.Environment.GetCommandLineArgs();
+            if(System.Array.IndexOf(args,"-whalesong")>=0)ToggleSong();
+            else if(System.Array.IndexOf(args,"-medusa")>=0)
+            {
+                EnterReef();
+                session.reef.Follow(session.voyage.Position,true);
+            }
         }
 
         void Init(bool ocean=true)
@@ -101,7 +107,7 @@ namespace ShaderLabCourse.Showcase
             var puzzle=session.journey;
             if(puzzle.Active)session.panel.Draw(session.voyage,false,false,false,puzzle,session.score);
             else if(puzzle.Curtain<=.12f)
-                session.panel.DrawBay(session.voyage,session.paused,session.chart,session.hideHud,session.score,puzzle,session.passage,session.reef.Engaged);
+                session.panel.DrawBay(session.voyage,session.paused,session.chart,session.hideHud,session.score,puzzle,session.passage,session.reef.Engaged,session.reef.Following);
         }
 
         internal void SwitchCamera()
@@ -232,6 +238,7 @@ namespace ShaderLabCourse.Showcase
             float half=Tan(.5f*lens*Deg2Rad);
             bool reefVisible=atSea && !crossing.InShot && eye.y<63;
             float wet=reefVisible?session.reef.Wet:0;
+            bool submerged=wet>.96f && eye.y<-.32f;
             if(reefVisible)
             {
                 if(reef==null)reef=new ReefWorld();
@@ -269,6 +276,7 @@ namespace ShaderLabCourse.Showcase
                 {
                     target.SetTexture("_FlowBed",reef.Current);
                     target.SetVector("_FlowMap",reef.Map);
+                    target.SetVector("_BellLight",BellGarden.Centre(BellGarden.Cell(new Vector2(eye.x,eye.z)),wind.x));
                 }
                 if(atSea)crossing.Bind(target,voyage.Position);
                 else
@@ -320,6 +328,7 @@ namespace ShaderLabCourse.Showcase
             if(reefVisible)
             {
                 reef.Render(cmd,sky,pass,eye,look);
+                if(!submerged)reef.Bells(cmd,sky,pass,eye,look,wind.x);
                 // Keep the solid depth attachment. Only copy the colour and signed range.
                 cmd.CopyTexture(page,0,0,waterColour,0,0);
                 pass.SetTexture("_Below",waterColour);
@@ -370,6 +379,14 @@ namespace ShaderLabCourse.Showcase
                 filter.SetVector("_Boat",world.Vessel);filter.SetVector("_Sun",sun);
                 filter.SetTexture("_Shade",shadows);filter.SetMatrix("_LightFilm",lightVP);
                 Filter(page,waterColour,17,1f/w,1f/h);
+                // Underwater the background and its shafts must be attenuated
+                // before adding the transparent bodies. Keep the original depth
+                // attachment so a ray, a rock or the hull can still occlude them.
+                if(submerged)
+                {
+                    cmd.SetRenderTarget(waterColour,page);
+                    reef.Bells(cmd,sky,pass,eye,look,wind.x);
+                }
                 finalPlate=waterColour;
             }
             Filter(finalPlate,veil,5,1f/veil.width,1f/veil.height);

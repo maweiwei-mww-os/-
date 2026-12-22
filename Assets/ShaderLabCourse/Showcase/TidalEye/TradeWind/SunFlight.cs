@@ -59,7 +59,7 @@ namespace ShaderLabCourse.Showcase
                 crossed=true;
                 ChangeCoast();Run.Reset();sunrise=1;
             }
-            else if(OnLand && Input.GetKeyDown(KeyCode.V) && session.CanTour)EnterReef();
+            else if(OnLand && (Input.GetKeyDown(KeyCode.V) || Input.GetKeyDown(KeyCode.G)) && session.CanTour)EnterReef();
             else if(Input.GetKeyDown(KeyCode.B) && (OnLand || session.CanTour))ChangeCoast();
             if(!OnLand)return false;
             sunrise=MoveTowards(sunrise,0,dt*1.4f);

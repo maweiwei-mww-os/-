@@ -10,6 +10,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
     internal sealed class ReefWorld : System.IDisposable
     {
         readonly ReefFlow flow=new ReefFlow();
+        readonly BellGarden bells=new BellGarden();
         readonly Mesh[] islands=new Mesh[3], species=new Mesh[4];
         readonly Mesh sand, particles;
         readonly ComputeShader school;
@@ -93,6 +94,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
             if(dt==0&&!reset)return;
             school.SetVector("_Boat",hull);
             school.SetVector("_Observer",eye);
+            school.SetVectorArray("_Bells",bells.Obstacles(eye,t));
             school.SetVector("_Step",new Vector4(t,reset?0:Min(.1f,dt),wind.y,reset?1:0));
             school.SetVector("_Map",flow.Map);
             school.SetTexture(swim,"_Water",flow.Field);
@@ -104,6 +106,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
         public void Garden(CommandBuffer cmd,Material ink,MaterialPropertyBlock block,V eye,V look,int pass)
         {
             block.SetFloat("_BedType",1);
+            block.SetVector("_BellHabitat",BellGarden.Habitat);
             int cx=RoundToInt(eye.x/16),cz=RoundToInt(eye.z/16);
             V ahead=new V(look.x,0,look.z);
             for(int x=cx-2;x<=cx+2;x++)for(int z=cz-2;z<=cz+2;z++){
@@ -121,14 +124,18 @@ namespace ShaderLabCourse.Showcase.TradeWind
             block.SetFloat("_BedType",0);
             cmd.DrawMesh(sand,Matrix4x4.Translate(new V(FloorToInt(eye.x),0,FloorToInt(eye.z))),ink,0,15,block);
             Garden(cmd,ink,block,eye,look,15);
-            if(!school)return;
-            ink.enableInstancing=true;
-            block.SetBuffer("_Swimmers",fish);
-            for(int i=0;i<4;i++){
-                block.SetInt("_FishStart",start[i]);
-                cmd.DrawMeshInstancedProcedural(species[i],0,ink,16,start[i+1]-start[i],block);
+            if(school)
+            {
+                ink.enableInstancing=true;
+                block.SetBuffer("_Swimmers",fish);
+                for(int i=0;i<4;i++){
+                    block.SetInt("_FishStart",start[i]);
+                    cmd.DrawMeshInstancedProcedural(species[i],0,ink,16,start[i+1]-start[i],block);
+                }
             }
         }
+        public void Bells(CommandBuffer cmd,Material ink,MaterialPropertyBlock block,V eye,V look,float time)
+            =>bells.Draw(cmd,ink,block,eye,look,time);
         public void Air(CommandBuffer cmd,Material ink,MaterialPropertyBlock pass)
             =>cmd.DrawMesh(particles,Matrix4x4.identity,ink,0,18,pass);
         static void Free(Object o)

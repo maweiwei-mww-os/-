@@ -1,5 +1,27 @@
 # 追风号 · 同一场景的构建与测试
 
+## 主场景水母群
+
+在 `TidalEye.unity` 运行时从裂谷或海湾按 **G**，也可用 `TradeWind.exe -medusa` 直接从水下开始。按住鼠标左键或右键拖动镜头，滚轮调远近。**E** 发出回声，**T** 切换时段，**H** 隐藏提示。**G** 或 **V** 上浮，操帆或转舵也会回船。回到海面后按 **V** 可从船边自由下潜。
+
+水母的伞盖、口腕、触须和内部花瓣由 `BellGarden.hlsl` 在顶点阶段生成。`BellGarden.cs` 保留世界坐标、细分级别和可见性，鱼群与镜头读取同一组位置。修改网格密度时需同时更新两处的格数。保持 `TidalSky.shader` 第 27 至 32 号绘制通道与 C# 调用顺序对应。
+
+可在项目根目录复测。先按常规打开过原工程，让 Unity 生成本地包缓存。以下命令使用已有的临时构建流程。设置 `$EditorPath` 指向本机 Unity 2022.3.60f1c1 的 Unity.exe。
+
+```powershell
+& ./Tools/TradeWindFilm/Stage.ps1 -Unified
+$stage = (Resolve-Path -LiteralPath tmp/HorizonStudio).ProviderPath
+Copy-Item -LiteralPath Tools/TradeWindTests/MedusaBayProbe.cs -Destination "$stage/Assets" -Force
+Copy-Item -LiteralPath Tools/TradeWindTests/MedusaBayCheck.cs -Destination "$stage/Assets/Editor" -Force
+$opts = '-batchmode -quit -projectPath "{0}" -buildTarget Win64 -force-d3d11 -executeMethod MedusaBayCheck.Run -bayMode preview -logFile "{0}/test.log"' -f $stage
+$run = Start-Process -FilePath $EditorPath -ArgumentList $opts -WindowStyle Hidden -Wait -PassThru
+if ($run.ExitCode -ne 0) { throw "Check $stage/test.log" }
+```
+
+`preview` 检查下潜、180° 反向观察、俯视和上浮，截图输出到 `output/TradeWind/Medusa`。`film` 还会在临时工程的 `Frames` 中写出 360 帧的完整绕拍，每帧检查镜头是否仍在水下。`build` 生成截图和 Windows 试玩版，`final` 同时生成绕拍、截图和试玩版。构建前请确认目标目录的试玩版已经退出。
+
+## 航行与陆地回归
+
 夜航鲸歌检查会从裂谷切入，验证跳过天空点击、接受水面点击，截取 `Song-Arc`、`Song-Near` 和 `Song-Impact` 三个机位。海湾再次进入后截取 `Song-Harbour`，切到观云再返回，检查原航程、船位、光照和天气。无声回归不检查音频播放。
 
 在 D3D11 试玩版中，`-voyage-check` 先从裂谷进入观云视角，检查三维噪声和云层渲染目标是否就绪，截取 `Clouds-Harbour`、`Clouds-Inside`、`Clouds-Above`。回到海湾后再切入雷雨，截取 `Clouds-Squall`。两次返回均校验航程时钟、原来的时段和天气设置。

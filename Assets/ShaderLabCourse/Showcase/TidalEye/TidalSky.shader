@@ -278,6 +278,66 @@ Shader "Hidden/ShaderLabCourse/TidalEye/Firmament"
             #pragma fragment breachFrag
             ENDHLSL
         }
+        Pass
+        {
+            Name "Bell / back membrane"
+            ZTest LEqual ZWrite Off Blend One OneMinusSrcAlpha ColorMask RGB
+            HLSLPROGRAM
+            #include "TradeWind/BellGarden.hlsl"
+            #pragma vertex bellVert
+            #pragma fragment bellBack
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Bell / sensory filaments"
+            ZTest LEqual ZWrite Off Blend One OneMinusSrcAlpha ColorMask RGB
+            HLSLPROGRAM
+            #include "TradeWind/BellGarden.hlsl"
+            #pragma vertex bellThreads
+            #pragma fragment bellStrand
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Bell / oral arms"
+            ZTest LEqual ZWrite Off Blend One OneMinusSrcAlpha ColorMask RGB
+            HLSLPROGRAM
+            #include "TradeWind/BellGarden.hlsl"
+            #pragma vertex bellOral
+            #pragma fragment bellLace
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Bell / front membrane"
+            ZTest LEqual ZWrite Off Blend One OneMinusSrcAlpha ColorMask RGB
+            HLSLPROGRAM
+            #include "TradeWind/BellGarden.hlsl"
+            #pragma vertex bellVert
+            #pragma fragment bellFront
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Bell / optical range"
+            ZTest LEqual ZWrite On ColorMask A
+            HLSLPROGRAM
+            #include "TradeWind/BellGarden.hlsl"
+            #pragma vertex bellVert
+            #pragma fragment bellRange
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Bell / inner rosette"
+            ZTest LEqual ZWrite Off Blend One OneMinusSrcAlpha ColorMask RGB
+            HLSLPROGRAM
+            #include "TradeWind/BellGarden.hlsl"
+            #pragma vertex bellPetal
+            #pragma fragment bellRose
+            ENDHLSL
+        }
     }
     Fallback Off
 }

@@ -296,6 +296,115 @@ float4 objectReflection(float3 p,float3 v,float3 ray,float range)
 
 #include "StarCurrent.hlsl"
 
+// The long swell is shared with the hull. The four shorter trains only
+// change shading. Keep their wave vectors in world space as the wind veers.
+float2 windRiffles(float2 p,float t,float footprint,float2 warp)
+{
+    const float4 kx=float4(4.1,8.4,14.1,-9.8);
+    const float4 kz=float4(2.8,-4.9,7.8,26.3);
+    const float4 invK=float4(.20145,.10284,.06206,.03563);
+    float4 phase=kx*p.x+kz*p.y-float4(6.98,9.77,12.58,16.59)*t;
+    float4 c=cos(phase+warp.xyxy*float4(1.1,1.6,2.1,3.4));
+    float4 aligned=saturate(.44+.56*(_Breeze.x*kx+_Breeze.y*kz)*invK);
+    float4 weight=(1.-smoothstep(.52,2.31,footprint/invK))*(.43+.64*aligned);
+    float4 d=c*weight*float4(.041,.036,.028,.021)*invK;
+    return float2(dot(kx,d),dot(kz,d));
+}
+
+// Reproject using the same lens as the world pass. The input vector points
+// from the eye to an arbitrary point on a reflected or transmitted ray.
+float2 waterUV(float3 delta)
+{
+    float2 screen=float2(dot(delta,_Right),dot(delta,_Up));
+    screen/=max(float2(dot(_Right,_Right),dot(_Up,_Up)),.001);
+    return .5+.5*screen/max(.001,dot(delta,_Forward));
+}
+float waterMargin(float2 uv)
+{
+    float2 clipEdge=abs(uv-.5);
+    return 1.-smoothstep(.439,.499,max(clipEdge.x,clipEdge.y));
+}
+
+// A submerged camera sees the reef reflected in the underside of the
+// ripples. Test actual signed ranges from before the interface was drawn.
+// Misses and rays outside the view smoothly resolve to deep-water scatter.
+float3 reefReturn(float3 result,float3 offset,float3 dir)
+{
+    float best=0.;
+    float3 found=0.;
+    float stepWS=1.15;
+    [unroll] for(int i=0;i<4;i++)
+    {
+        float3 candidate=offset+dir*stepWS;
+        float2 uv=waterUV(candidate);
+        float4 plate=tex2Dlod(_Below,float4(saturate(uv),0,0));
+        float range=max(.001,length(candidate));
+        float heightWS=_Eye.y+candidate.y*(plate.a/range);
+        float weight=waterMargin(uv)*smoothstep(.14,.69,-heightWS);
+        float tolerance=.56+.29*stepWS;
+        weight*=1.-smoothstep(.17*tolerance,tolerance,abs(plate.a-range));
+        found=lerp(found,plate.rgb,step(best,weight));
+        best=max(best,weight);
+        stepWS*=1.94;
+    }
+    float visibility=best*smoothstep(.04,.41,-dir.y)*.28;
+    return lerp(result,found*float3(.42,.79,.85),visibility);
+}
+
+float3 submergedGlass(float3 p,float3 v,float3 ns,float span,float4 chop,float4 ripple,float4 lace,float turbulence)
+{
+    // Water to air. Handle grazing incidence explicitly so the critical
+    // angle follows the waves and the outside of Snell's window is a mirror.
+    const float eta=1.333;
+    float incident=saturate(dot(ns,-v));
+    float discriminant=1.-eta*eta*(1.-incident*incident);
+    float transmitted=sqrt(max(discriminant,0.));
+    float rs=(eta*incident-transmitted)/max(.001,eta*incident+transmitted);
+    float rp=(incident-eta*transmitted)/max(.001,incident+eta*transmitted);
+    float passLight=(1.-.5*(rs*rs+rp*rp))*smoothstep(0.,.049+.17*min(span,.44),discriminant);
+    float3 bent=-eta*v+(transmitted-eta*incident)*ns;
+    float3 reflected=reflect(-v,ns);
+    float3 offset=p-_Eye;
+    float3 sunRay=normalize(float3(_Sun.x*.55,.87,_Sun.z*.55));
+    float light=saturate(dot(-v,sunRay));
+    float3 nightTint=lerp(1.,float3(.17,.37,.55),_Vista.x);
+    float3 lighting=nightTint*lerp(1.,.51,_Squall.x);
+    float3 deep=lerp(float3(.008,.086,.158),float3(.01,.316,.385),saturate(reflected.y+1.03));
+    float rippleEdge=1.-smoothstep(.028,.25,span);
+    float2 caustic=chop.xz+.49*ripple.yx+.22*lace.zw;
+    float seam=min(abs(caustic.x),abs(caustic.y));
+    float focus=exp2(-seam*47.)+.24*exp2(-seam*13.);
+    float field=saturate(.42+.72*dot(ns.xz,sunRay.xz)+.79*chop.y+.28*ripple.x);
+    float horizon=smoothstep(.29,.718,incident);
+    deep+=float3(.042,.257,.263)*field*(.4+.6*field);
+    deep+=float3(.21,.56,.52)*focus*(.06+.24*field+.25*horizon)*rippleEdge;
+    deep*=lighting;
+    [branch] if(passLight<.97 && reflected.y<-.04 && span<.48)
+        deep=reefReturn(deep,offset,reflected);
+    float3 col=deep;
+    [branch] if(passLight>.001)
+    {
+        float2 uv=waterUV(offset+bent*32.);
+        float4 through=tex2Dlod(_Below,float4(saturate(uv),0,0));
+        float skyMask=waterMargin(uv)*smoothstep(length(offset)+.2,length(offset)+1.,through.a);
+        float3 vault=lerp(float3(.63,.845,.901),float3(.181,.585,.824),saturate(bent.y))*lighting;
+        float3 sky=lerp(vault,through.rgb,skyMask*.91);
+        // The disk is compact in air, and wide forward scattering in water
+        // remains visible even when its centre is outside the camera frustum.
+        float highlight=exp2(-max(0.,1.-dot(_Disk.xyz,bent))*246.);
+        sky=sky*float3(.76,.96,1.)+lighting*float3(.067,.158,.135);
+        sky+=lighting*float3(1.,.897,.646)*highlight*1.18;
+        col=lerp(deep,sky,passLight);
+    }
+    float shadowing=.32*shadow(p)+.17*(shadow(p+float3(.11,0,.05))+shadow(p-float3(.11,0,.05))
+                     +shadow(p+float3(-.05,0,.11))+shadow(p-float3(-.05,0,.11)));
+    float haze=.025+.24*pow(light,9.)+.31*pow(light,42.);
+    float edge=exp2(-abs(discriminant)*14.)*(.1+.18*field);
+    col+=float3(.46,.91,1.)*lighting*(haze+edge)*(1.-.67*shadowing);
+    col+=float3(.058,.149,.173)*lighting*turbulence;
+    return col*(1.-.34*shadowing)+float3(.22,.33,.45)*_Squall.w;
+}
+
 float4 breakers(Stroke i):SV_Target
 {
     if(_Hall.x>.5) return lagoon(i);
@@ -328,6 +437,7 @@ float4 breakers(Stroke i):SV_Target
     float2 slope=-i.n.xz;
     float2 smallWaves=medium*(chop.xy*.141+swell.xz*.069)
         +fine*(ripple.xy*.135+lace.xz*.059+_Breeze.xy*chop.y*.067);
+    smallWaves+=windRiffles(p,t,span,.84*swell.xy+.78*chop.wz)*(.73+.42*swell.w);
     slope+=smallWaves*(.82+.37*_Breeze.z+.66*storm);
     float drops=0.;
     [branch] if(_Squall.y>.002 && fine>.001)
@@ -366,21 +476,9 @@ float4 breakers(Stroke i):SV_Target
     float3 n=normalize(float3(-slope.x,1.,-slope.y));
     if(_Dive.x>.5 && dot(i.n,v)<0. && _Eye.y<2.3)
     {
-        // Snell window and the much darker field of total internal reflection.
-        float2 uv=filmUV(mul(_Film,float4(i.p,1.)));
-        float3 ns=normalize(lerp(i.n,n,.53));
-        float cosine=saturate(dot(ns,-v));
-        float window=smoothstep(.635,.725,cosine);
-        float3 sky=tex2Dlod(_Below,float4(saturate(uv+.047*float2(ns.x,-ns.z)),0,0)).rgb;
-        float sheet=smoothstep(.12,.41,chop.w+.43*ripple.x+.09*m);
-        float filament=exp2(-abs(chop.z+.43*ripple.z+.16*lace.x)*32.);
-        float3 ceiling=lerp(float3(.009,.123,.224),float3(.133,.725,.746),saturate(.4+chop.x*.76+.33*sheet+.21*swell.y));
-        ceiling+=float3(.43,.81,.703)*filament*(.18+.51*sheet);
-        float glow=pow(saturate(dot(-v,normalize(float3(_Sun.x*.57,.91,_Sun.z*.57)))),27.);
-        float3 incoming=lerp(sky,float3(.51,.907,.964),.58)+glow*float3(.81,.72,.56);
-        float3 skylight=lerp(ceiling,incoming,window*.9)+sheet*float3(.085,.241,.207)*cosine;
-        skylight*=lerp(1.,float3(.14,.32,.48),night)*lerp(1.,.49,storm);
-        return float4(skylight,-distanceToEye);
+        float3 ns=normalize(lerp(i.n,n,.79));
+        float3 ceiling=submergedGlass(i.p,v,ns,span,chop,ripple,lace,wash.y+pool+drops);
+        return float4(ceiling,-distanceToEye);
     }
     float3 ray=reflect(-v,n);
     float3 sunRay=_Disk.xyz;
@@ -412,8 +510,8 @@ float4 breakers(Stroke i):SV_Target
     float face=dot(slope,sunRay.xz);
     float backlight=saturate(-dot(v.xz,sunRay.xz));
     float scatter=saturate(.41+.43*peak-.79*face+.13*swell.r-.32*cloud);
-    float3 body=lerp(float3(.009,.204,.368),float3(.013,.61,.704),scatter);
-    body+=float3(.017,.172,.114)*backlight*smoothstep(-.04,.78,peak);
+    float3 body=lerp(float3(.006,.142,.229),float3(.008,.534,.568),scatter);
+    body+=float3(.017,.162,.126)*backlight*smoothstep(-.04,.78,peak);
     body=lerp(body,bottom,transmittance);
     body*=lerp(1.,float3(1.22,.673,.78),dusk);
     body+=float3(.055,.015,.033)*dusk;
@@ -426,17 +524,25 @@ float4 breakers(Stroke i):SV_Target
     [branch] if(_Dive.x>.5 && distanceToEye<76.)
     {
         float2 uv=filmUV(mul(_Film,float4(i.p,1.)));
-        float2 bend=float2(dot(n-float3(0,1,0),_Right),dot(n-float3(0,1,0),_Up));
-        float2 sampleUV=uv+bend*(.048+.028*fine);
-        float4 bed=tex2Dlod(_Below,float4(saturate(sampleUV),0,0));
-        // Reject offsets which bent over the hull, a jetty or the sky.
-        if(bed.a<distanceToEye+.24 || bed.a>120.)
-            bed=tex2Dlod(_Below,float4(uv,0,0));
+        // Estimate thickness on the original ray, then project along the
+        // transmitted ray. A bell grazing the surface displaces by pixels,
+        // whereas the floor beneath it shifts by metres. Fade back to the
+        // original sample at the screen edge or in front of an occluder.
+        float4 original=tex2Dlod(_Below,float4(uv,0,0));
+        float3 bent=refract(-v,n,.75019);
+        float depth=max(0.,original.a-distanceToEye);
+        float opticalDepth=min(5.8,depth*max(.15,dot(-v,bent)));
+        float2 distortion=waterUV(i.p-_Eye+bent*opticalDepth)-uv;
+        float2 sampleUV=uv+distortion*(.8*rsqrt(1.+190.*dot(distortion,distortion)));
+        float4 nextLayer=tex2Dlod(_Below,float4(saturate(sampleUV),0,0));
+        float valid=waterMargin(sampleUV)*smoothstep(.015,.23,nextLayer.a-distanceToEye);
+        valid*=1.-smoothstep(82.,124.,nextLayer.a);
+        float4 bed=lerp(original,nextLayer,valid);
         float pathLength=max(0.,bed.a-distanceToEye);
-        float visibility=smoothstep(.04,.61,pathLength)*(1.-smoothstep(10.,32.,pathLength));
-        visibility*=smoothstep(.045,.51,ndv)*(1.-smoothstep(42.,76.,distanceToEye));
+        float visibility=smoothstep(.01,.21,pathLength)*(1.-smoothstep(10.,32.,pathLength));
+        visibility*=smoothstep(.034,.43,ndv)*(1.-smoothstep(42.,76.,distanceToEye));
         float4 current=reefFlow(p);
-        float3 clarity=exp2(-pathLength*float3(.158,.055,.083))*(.91-.53*storm);
+        float3 clarity=exp2(-pathLength*float3(.219,.101,.089))*(.97-.57*storm);
         float3 through=lerp(body,bed.rgb,clarity);
         float3 silt=lerp(float3(.62,.596,.37),float3(.18,.31,.35),night);
         through=lerp(through,silt,current.b*.67);
@@ -456,9 +562,9 @@ float4 breakers(Stroke i):SV_Target
 
     // The glint follows the disk in the sky, including the sunset and moon.
     float error=max(0.,1.-dot(ray,sunRay));
-    float gloss=lerp(.0048,.0025,night)+.006*(1.-fine);
-    float core=1.-smoothstep(.57*gloss,1.48*gloss,error);
-    float halo=exp2(-error*31.);
+    float gloss=lerp(.00135,.00091,night)+.0019*storm+.0042*(1.-fine);
+    float core=exp2(-error/gloss);
+    float halo=exp2(-error*57.);
     float3 gold=lerp(float3(1.,.962,.74),float3(1.,.666,.254),dusk);
     gold=lerp(gold,float3(.51,.891,1.),night);
     if(_Song.x>.5)
@@ -466,8 +572,9 @@ float4 breakers(Stroke i):SV_Target
         core=1.-smoothstep(.002,.014,error);
         gold=float3(1.15,.894,.618);
     }
-    float sparkle=(core+.241*halo)*sunlit*(1.-obj.a)*(1.-trace);
+    float sparkle=(1.14*core+.202*halo)*sunlit*(1.-obj.a)*(1.-trace);
     col=lerp(col,gold,saturate(sparkle));
+    col+=gold*core*core*sunlit*.46*(1.-obj.a);
     col+=float3(.36,.102,.018)*dusk*halo*sunlit;
     [branch] if(_Squall.w>.001)
     {
@@ -502,8 +609,21 @@ float4 breakers(Stroke i):SV_Target
     float filaments=.26*chop.w+.31*ripple.y+.38*lace.x;
     float froth=smoothstep(.47,.84,energy+filaments*fine+(m-.5)*.51)*smoothstep(.14,.5,energy);
     froth*=lerp(1.,.62+.38*web,saturate(crestMask-wash.x));
+    [branch] if(energy>.12 && span<.16)
+    {
+        // A stretched cellular rim survives after the denser foam drains.
+        // Advect both noise layers with swell, shear and the actual wake.
+        float2 drift=p+chop.xy*.28+swell.zw*.42+wash.zw*.23-t*.18*_Breeze.xy;
+        float4 cells=seaOctave(drift*float2(6.3,8.5)+lace.yz*.49);
+        float gap=min(abs(cells.x+.56*lace.w),abs(cells.z+.33*ripple.y));
+        float rim=1.-smoothstep(.009,.059+.42*span,gap);
+        float holes=smoothstep(.03,.26,gap);
+        float aeration=smoothstep(.12,.61,energy)*(1.-smoothstep(.04,.16,span));
+        float gleam=(.19+.32*web)*rim+.22*smoothstep(.25,.44,cells.y);
+        froth=lerp(froth,max(froth*(1.-.52*holes),gleam),aeration);
+    }
     float glow=saturate(wash.y*1.42+.49*shore+.29*steep+.87*pool+.77*crash);
-    float3 bubbles=lerp(float3(.186,.861,.819),float3(.025,.748,.867),night);
+    float3 bubbles=lerp(float3(.214,.695,.664),float3(.025,.621,.731),night);
     bubbles=lerp(bubbles,float3(.953,.869,.345),max(_Power.z,_Pickup.z)*.85);
     col=lerp(col,bubbles,glow*saturate(.53+.39*chop.x+.27*ripple.x)*(1.-.42*night));
     float3 foam=lerp(float3(.943,1.,.958),float3(1.,.851,.683),dusk);

@@ -171,13 +171,13 @@ Shader "ShaderLabCourse/Showcase/Tidal Eye"
                 float edge=smoothstep(.015,.078,depth)*(.09+.91*proximity);
                 float contour=smoothstep(.225,.695,dark(strength.rgb))*proximity;
                 edge=max(edge,(.69-.54*water)*contour);
-                edge*=lerp(1.,.52*(1.-smoothstep(3.7,12.,abs(m.a))),_Dive.y);
+                edge*=(1.-.98*_Dive.y)*(1.-.62*water);
                 if(_AboveDeck>.5)edge*=smoothstep(.04,.83,tex2Dlod(_CloudView,float4(uv,0,0)).a);
                 float3 key=lerp(float3(.044,.058,.155),float3(.23,.112,.167),_Wind.w*.48);
                 float tone=dark(c);
-                if(_Song.x<.5)c=printScreen(c,key,xy,tone,(.22-.085*water)*(1.-.61*_Dive.y));
+                if(_Song.x<.5 && _Dive.y<.999)c=printScreen(c,key,xy,tone,(.22-.2*water)*(1.-_Dive.y));
                 c=lerp(c,lerp(key,c,.084),saturate(edge)*(_Song.x>.5?.24:.85));
-                c+=_Patina*((rnd(floor(xy))-.5)*.089+(tooth-.5)*.041)*.5;
+                c+=_Patina*((rnd(floor(xy))-.5)*.089+(tooth-.5)*.041)*(.5-.43*_Dive.y);
                 float2 corner=uv-.5;
                 c*=1.02-.236*dot(corner,corner);
                 // Split the warmer sun from cool skylight without tinting specular whites.
@@ -185,13 +185,15 @@ Shader "ShaderLabCourse/Showcase/Tidal Eye"
                 float3 tint=lerp(float3(1.,.877,.57),float3(1.,.49,.21),_Wind.w);
                 tint=lerp(tint,float3(.26,.61,1.),_Vista.x);
                 float3 scatter=light.a*tint*(.31+.19*_Wind.w);
-                float3 bloom=light.rgb*(.21+.33*_Vista.x+.18*_Wind.w);
+                float3 bloom=light.rgb*(.21+.33*_Vista.x+.18*_Wind.w+.32*_Dive.y);
                 c+=max(0.,1.-c)*scatter;
                 c+=bloom*max(0.,1.-.61*c);
                 // Gentle film shoulder and cool bounced skylight.
                 c+=float3(.003,.016,.019)*(1.-smoothstep(.0,.5,tone));
                 if(_Song.x>.5)c=min(c,1.46);
+                float3 soft=min(c,.72)+.28*(1.-exp(-max(0.,c-.72)/.28));
                 c=lerp(c,c*c*(3.-2.*c),.086);
+                c=lerp(c,soft,_Dive.y);
                 if(_Song.x>.5)
                 {
                     c=max(0.,c)+float3(.004,.003,.015);

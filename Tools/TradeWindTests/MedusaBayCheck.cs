@@ -1,0 +1,38 @@
+using UnityEditor;
+using UnityEngine;
+using System;
+using UnityEngine.Rendering;
+using UnityEditor.Build.Reporting;
+using System.IO;
+using ShaderLabCourse.Showcase;
+public static class MedusaBayCheck
+{
+    public static void Run()
+    {
+        const string path="Assets/Showcase/TidalEye/TidalEye.unity";
+        var args=Environment.GetCommandLineArgs();
+        string mode=args[Array.IndexOf(args,"-bayMode")+1];
+        string dest=Path.GetFullPath("../../output/TradeWind/Medusa");
+        Directory.CreateDirectory(dest);
+        var scene=UnityEditor.SceneManagement.EditorSceneManager.OpenScene(path);
+        var eye=UnityEngine.Object.FindObjectOfType<TidalEye>();
+        GraphicsSettings.defaultRenderPipeline=eye.coursePipeline;
+        QualitySettings.renderPipeline=eye.coursePipeline;
+        eye.PreviewBells(dest,mode=="film" || mode=="final");
+        foreach(var shader in new[]{eye.skyShader,eye.GetComponent<MeshRenderer>().sharedMaterial.shader}){
+            foreach(var msg in ShaderUtil.GetShaderMessages(shader))
+                Debug.Log("MedusaBayCheck: "+msg.severity+" "+msg.file+" "+msg.line+" "+msg.message);
+            if(ShaderUtil.ShaderHasError(shader))throw new Exception("Reef shader error");
+        }
+        if(mode!="build" && mode!="final")return;
+        PlayerSettings.companyName="TradeWind";PlayerSettings.productName="Trade Wind";
+        PlayerSettings.runInBackground=false;
+        PlayerSettings.defaultScreenWidth=1600;PlayerSettings.defaultScreenHeight=900;
+        PlayerSettings.fullScreenMode=FullScreenMode.Windowed;PlayerSettings.resizableWindow=true;
+        PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64,new[]{GraphicsDeviceType.Direct3D11});
+        AssetDatabase.SaveAssets();
+        var b=BuildPipeline.BuildPlayer(new BuildPlayerOptions{scenes=new[]{path},target=BuildTarget.StandaloneWindows64,locationPathName=Path.Combine(dest,"TradeWind.exe")});
+        Debug.Log("MedusaBayCheck: player "+b.summary.result+" errors "+b.summary.totalErrors);
+        if(b.summary.result!=BuildResult.Succeeded)throw new Exception("Player failed");
+    }
+}
