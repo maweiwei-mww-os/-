@@ -20,6 +20,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
             { Mesh=mesh;Model=model;Surface=surface; }
         }
         readonly List<Item> Items=new List<Item>(80);
+        internal readonly List<Bounds> Walls=new List<Bounds>();
         readonly List<Mesh> owned=new List<Mesh>();
         readonly Mesh harbor, isles, gardens, palace, windmill, ship, quay, petals;
         readonly List<Mesh> outer=new List<Mesh>();
@@ -69,13 +70,13 @@ namespace ShaderLabCourse.Showcase.TradeWind
         Mesh Own(Mesh m){owned.Add(m);return m;}
         public GalleryWorld()
         {
-            Mesh Make(Action<InkMesh> build,string name,bool spatial=true)
+            Mesh Make(Action<InkMesh> build,string name,bool spatial=true,List<Bounds> walls=null)
             {
-                var m=new InkMesh();build(m);return Own(m.Bake(name,spatial));
+                var m=new InkMesh{Walls=walls};build(m);return Own(m.Bake(name,spatial));
             }
-            harbor=Make(Harbor.Build,"Lantern harbour");
+            harbor=Make(Harbor.Build,"Lantern harbour",walls:Walls);
             isles=Make(Archipelago.Build,"Headlands");
-            Archipelago.BuildOuter(m=>outer.Add(Own(m)));
+            Archipelago.BuildOuter(m=>outer.Add(Own(m)),Walls);
             ship=Make(Clipper.Build,"Trade Wind",false);
             gardens=Own(HangingGardens.Build());
             palace=Own(LagoonCity.Build());

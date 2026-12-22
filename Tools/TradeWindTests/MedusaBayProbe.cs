@@ -153,6 +153,50 @@ namespace ShaderLabCourse.Showcase
                 Scenic("West",0);Scenic("East",1);Scenic("North",2);Scenic("Above",3);
                 lighting=LightSetting.Sunset;
                 Scenic("WestDusk",0);Scenic("EastDusk",1);
+                lighting=LightSetting.Noon;
+                views.Inspect=true;
+                int hiddenTotal=0;
+                for(int s=0;s<9;s++)
+                {
+                    flight.OcclusionView(s);
+                    if(s==3)flight.Place(new Vector3(-36.6f,17.9f,51.3f),12,-5,70);
+                    if(s==4)flight.Place(new Vector3(-30.1f,18.1f,50.8f),-12,-2,67);
+                    if(s==5)flight.Place(new Vector3(-32.6f,17.5f,47),-12,4,68);
+                    if(s==6)flight.Place(new Vector3(-39.2f,16.4f,54),34,-2,71);
+                    if(s==7)flight.Place(new Vector3(-39.2f,14f,62),93,5,72);
+                    if(s==8)flight.Place(new Vector3(-37.2f,18.1f,49),18,-3,62);
+                    Render(false,true);
+                    var actual=image.EncodeToPNG();
+                    File.WriteAllBytes(Path.Combine(dest,"Sample"+s+".png"),actual);
+                    int hidden=views.Hidden,submitted=views.MainSubmitted,expected=views.HiddenTriangles;
+                    hiddenTotal+=hidden;
+                    views.SkipBlockers=true;
+                    Render(false,true);
+                    var reference=image.EncodeToPNG();
+                    File.WriteAllBytes(Path.Combine(dest,"Sample"+s+"Clear.png"),reference);
+                    views.SkipBlockers=false;
+                    int saved=views.MainSubmitted-submitted;
+                    bool match=actual.Length==reference.Length;
+                    for(int i=0;match && i<actual.Length;i++)match=actual[i]==reference[i];
+                    Debug.Log($"CoastOcclusion sample={s} hidden={hidden} saved={saved} identical={match} outside={views.Outside} groups={views.Count}");
+                    if(!match)throw new System.Exception("Occlusion changed the rendered image in sample "+s);
+                    if(saved!=expected || views.Hidden!=0 || (hidden>0 && saved==0) || (s==0 && hidden==0))
+                        throw new System.Exception("Invalid occlusion counters");
+                }
+                if(hiddenTotal==0)throw new System.Exception("No geometry occluded in any sample");
+                flight.OcclusionView(0);
+                Render(false,true);
+                var origin=views.TestEye;
+                views.Frozen=true;
+                flight.SideView(flight.Eye,flight.Look);
+                Render(false,true);
+                if(views.TestEye!=origin || views.Eye==origin)throw new System.Exception("Inspection moved the frustum");
+                File.WriteAllBytes(Path.Combine(dest,"Frozen.png"),image.EncodeToPNG());
+                views.Reference=true;
+                Render(false,true);
+                if(views.MainTotal!=views.MainSubmitted)throw new System.Exception("Inspection bypass left groups culled");
+                File.WriteAllBytes(Path.Combine(dest,"Full.png"),image.EncodeToPNG());
+                views.ResetInspection();
                 if((boat.Position-port).sqrMagnitude>.01f)
                     throw new System.Exception("Coast views moved the boat");
                 // Exercise the game solver with real offshore discs. Standalone
@@ -181,6 +225,33 @@ namespace ShaderLabCourse.Showcase
             }
             Object.DestroyImmediate(image);Object.DestroyImmediate(camera);
             Debug.Log("MedusaBayCheck: passed");
+        }
+    }
+}
+#elif UNITY_STANDALONE_WIN
+// Optional player check: only the game backbuffer, including its own IMGUI.
+// No editor windows or desktop pixels are involved.
+using UnityEngine;
+namespace ShaderLabCourse.Showcase
+{
+    public sealed partial class TidalEye
+    {
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void CaptureInspection()
+        {
+            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-scope-shot")<0)return;
+            var scene=Object.FindObjectOfType<TidalEye>();
+            if(scene)scene.StartCoroutine(scene.InspectionFrame());
+        }
+        System.Collections.IEnumerator InspectionFrame()
+        {
+            for(int i=0;i<12;i++)yield return null;
+            yield return new WaitForEndOfFrame();
+            if(!views.Inspect)yield break;
+            var image=ScreenCapture.CaptureScreenshotAsTexture();
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(Application.dataPath,"..","Inspection.png"),image.EncodeToPNG());
+            Object.Destroy(image);
+            Debug.Log($"CoastInspection groups={views.Count} hidden={views.Hidden} outside={views.Outside}");
         }
     }
 }

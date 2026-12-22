@@ -15,6 +15,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
         // triangle normal of the original illustrations is not a winding rule.
         readonly List<sbyte> sides=new List<sbyte>();
         bool solid;
+        internal List<Bounds> Walls;
         Vector3 interior;
         readonly Dictionary<string,Color32> palette = new Dictionary<string,Color32>();
 
@@ -54,6 +55,11 @@ namespace ShaderLabCourse.Showcase.TradeWind
         }
         public void Box(Vector3 center, Vector3 size, string color, float yaw=0, float tag=0)
         {
+            // Only concrete, stationary volumes. Keep recessed shop fronts,
+            // roof planes, glazed openings and deforming foliage out of the list.
+            if(Walls!=null && yaw==0 && (tag==0 || tag==-.10f || tag==-.11f) &&
+                size.x>2 && size.y>2 && size.z>1.5f)
+                Walls.Add(new Bounds(center,size-Vector3.one*.16f));
             solid=tag<=0;interior=center;
             var rot = Quaternion.Euler(0,yaw,0);
             var u=rot*Vector3.right*size.x*.5f;

@@ -10,21 +10,40 @@ namespace ShaderLabCourse.Showcase.TradeWind
         readonly Plane[] view=new Plane[6],mirror=new Plane[6],light=new Plane[6];
         static readonly Matrix4x4 Flip=Matrix4x4.Scale(new V(1,-1,1));
         static readonly Matrix4x4 CameraZ=Matrix4x4.Scale(new V(1,1,-1));
-#if UNITY_EDITOR
-        internal bool Reference;
+        readonly CoastBlockers blockers=new CoastBlockers();
+        internal bool Reference,Inspect,Frozen;
         internal bool Unculled=>Reference;
+        internal V Eye,TestEye,TestForward;
+        internal Matrix4x4 Observer;
+        internal float HalfAngle;
+        internal V[] Centers=new V[512];
+        internal byte[] States=new byte[512];
+        internal int MainTotal,MainSubmitted,Outside,Hidden,HiddenTriangles,Count;
+#if UNITY_EDITOR
+        internal bool SkipBlockers;
         internal int Total,Submitted,SingleSided,Draws,Rejected;
-#else
-        internal bool Unculled=>false;
 #endif
+        internal void ResetInspection(){Inspect=Frozen=Reference=false;}
         public static Matrix4x4 CameraSpace(V eye,Quaternion aim)
             =>CameraZ*Matrix4x4.TRS(eye,aim,V.one).inverse;
 
-        public void Set(Matrix4x4 camera,Matrix4x4 sun)
+        public void Set(Matrix4x4 camera,Matrix4x4 sun,V eye=default,V forward=default,float halfAngle=0,
+            System.Collections.Generic.List<Bounds> solids=null,bool protectShip=false,V ship=default)
         {
             // CPU planes must come from Unity's projection before D3D's
             // reversed Z conversion and the render-target Y inversion.
-            GeometryUtility.CalculateFrustumPlanes(camera,view);
+            Eye=eye;
+            Observer=camera;
+            if(!Frozen)
+            {
+                TestEye=eye;TestForward=forward;HalfAngle=halfAngle;
+                GeometryUtility.CalculateFrustumPlanes(camera,view);
+#if UNITY_EDITOR
+                if(SkipBlockers)solids=null;
+#endif
+                blockers.Build(solids,view,eye,forward,protectShip,ship);
+            }
+            MainTotal=MainSubmitted=Outside=Hidden=HiddenTriangles=Count=0;
             GeometryUtility.CalculateFrustumPlanes(camera*Flip,mirror);
             GeometryUtility.CalculateFrustumPlanes(sun,light);
 #if UNITY_EDITOR
@@ -46,8 +65,27 @@ namespace ShaderLabCourse.Showcase.TradeWind
             bool shown=GeometryUtility.TestPlanesAABB(pass==0?light:pass==1?mirror:view,bounds);
             // The reflection fragment program clips everything below this height.
             if(pass==1 && bounds.max.y<-.13f)shown=false;
-#if UNITY_EDITOR
+            if(pass==3)
+            {
+                bool occluded=shown && blockers.Covers(bounds,TestEye);
+                if(Inspect)
+                {
+                    if(Count==Centers.Length)
+                    {
+                        System.Array.Resize(ref Centers,Count*2);
+                        System.Array.Resize(ref States,Count*2);
+                    }
+                    Centers[Count]=bounds.center;
+                    States[Count++]=(byte)(!shown?1:occluded?2:0);
+                    if(!shown)Outside++;
+                    else if(occluded){Hidden++;HiddenTriangles+=triangles;}
+                    MainTotal+=triangles;
+                    if(Reference || (shown && !occluded))MainSubmitted+=triangles;
+                }
+                shown&=!occluded;
+            }
             if(Reference)shown=true;
+#if UNITY_EDITOR
             Total+=triangles;
             if(shown)
             {
@@ -61,9 +99,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
 
         public bool CanCastIntoView(Bounds bounds,V offset)
         {
-#if UNITY_EDITOR
             if(Reference)return true;
-#endif
             bounds.center+=offset*.5f;
             bounds.Expand(new V(Mathf.Abs(offset.x),Mathf.Abs(offset.y),Mathf.Abs(offset.z)));
             return GeometryUtility.TestPlanesAABB(view,bounds);
@@ -71,9 +107,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
 
         public int Pass(int pass,bool closed)
         {
-#if UNITY_EDITOR
             if(Reference)return pass;
-#endif
             return closed?(pass==0?33:pass==1?34:35):pass;
         }
     }

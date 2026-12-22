@@ -51,6 +51,8 @@ namespace ShaderLabCourse.Showcase
             atmosphere=new GallerySky();
             clock=0;touring=hold=false;
             watch=Watch.None;
+            views.ResetInspection();
+            sampleIndex=0;
             bool live=Application.IsPlaying(gameObject);
             session=new SailingSession(transform,live);
             if(!live)return;
@@ -64,7 +66,12 @@ namespace ShaderLabCourse.Showcase
             lastWeather=(int)weather;
             session.voyage.Weather.Select(lastWeather);
             var args=System.Environment.GetCommandLineArgs();
-            if(System.Array.IndexOf(args,"-whalesong")>=0)ToggleSong();
+            if(System.Array.IndexOf(args,"-occlusion")>=0)
+            {
+                EnterReef();
+                ShowSample();
+            }
+            else if(System.Array.IndexOf(args,"-whalesong")>=0)ToggleSong();
             else if(System.Array.IndexOf(args,"-harbor")>=0)
             {
                 EnterReef();
@@ -98,6 +105,13 @@ namespace ShaderLabCourse.Showcase
         void OnGUI()
         {
             if(!Application.IsPlaying(gameObject) || session==null)return;
+            if(views.Inspect && !OnLand && watch==Watch.None && (touring || session.CanTour))
+            {
+                if(touring)flight.PointerEvent(Event.current);
+                if(Event.current.type==EventType.Repaint)
+                    session.panel.Scope(views,touring && flight.Free,views.Frozen);
+                return;
+            }
             if(OnLand && watch==Watch.None)
             {
                 if(Event.current.type==EventType.Repaint)session.panel.DrawSun(Run,recordSun,session.score,PortraitView);
@@ -121,6 +135,7 @@ namespace ShaderLabCourse.Showcase
         {
             if(!touring && !session.CanTour)return;
             touring=!touring;
+            if(!touring)views.ResetInspection();
             hold=false;
             if(touring)
             {
@@ -132,12 +147,78 @@ namespace ShaderLabCourse.Showcase
             Draw(touring?clock:session.Clock,view.aspect,0,true,touring);
         }
 
+        int sampleIndex;
+        V lockedEye;
+        Quaternion lockedAim;
+        float lockedLens;
+        void ShowSample()
+        {
+            views.ResetInspection();
+            views.Inspect=true;
+            if(!touring)SwitchCamera();
+            flight.OcclusionView(sampleIndex++);
+        }
+
+        void InspectInput()
+        {
+            if(watch!=Watch.None || (!touring && !session.CanTour))
+            {
+                views.ResetInspection();
+                return;
+            }
+            if(Input.GetKeyDown(KeyCode.F5))
+            {
+                if(OnLand)EnterReef();
+                ShowSample();
+                return;
+            }
+            if(OnLand){views.ResetInspection();return;}
+            if(Input.GetKeyDown(KeyCode.F2))
+            {
+                if(views.Inspect)views.ResetInspection();
+                else views.Inspect=true;
+            }
+            if(Input.GetKeyDown(KeyCode.F4))
+            {
+                views.Inspect=true;
+                views.Reference=!views.Reference;
+            }
+            if(!Input.GetKeyDown(KeyCode.F3))return;
+            views.Inspect=true;
+            views.Reference=false;
+            if(views.Frozen)
+            {
+                views.Frozen=false;
+                flight.Place(lockedEye,lockedAim.eulerAngles.y,DeltaAngle(0,lockedAim.eulerAngles.x),lockedLens);
+                return;
+            }
+            // Keep the original main frustum and its occluders. Only the
+            // observer moves. Shadows and mirror follow the current lens.
+            V origin=flight.Eye;
+            Quaternion direction=flight.Look;
+            float fov=flight.Lens;
+            if(!touring)
+            {
+                session.Camera(view.aspect,out origin,out direction,out fov);
+                fov/=Max(1,1.21f/view.aspect);
+                SwitchCamera();
+            }
+            var forward=direction*V.forward;
+            flight.Place(origin,Atan2(forward.x,forward.z)*Rad2Deg,
+                -Asin(Clamp(forward.y,-1,1))*Rad2Deg,fov);
+            Draw(clock,view.aspect,0,true,true);
+            views.Frozen=true;
+            lockedEye=origin;lockedAim=direction;lockedLens=fov;
+            flight.SideView(origin,direction);
+        }
+
         void LateUpdate()
         {
             if(!view || !skyShader || session==null)return;
             if(!Application.IsPlaying(gameObject)){RenderAt(stillTime,view.aspect);return;}
             float dt=Min(.1f,Time.captureDeltaTime>0?Time.captureDeltaTime:Time.unscaledDeltaTime);
             session.score.Volume=music;
+            InspectInput();
             if(watch!=Watch.None && (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.F9)))
             {
                 SetWatch(Watch.None);
@@ -151,6 +232,7 @@ namespace ShaderLabCourse.Showcase
             if(!touring && UpdateDawn(dt))return;
             if(watch==Watch.None && Input.GetKeyDown(KeyCode.F10) && (touring || session.CanTour))
             {
+                views.Frozen=views.Reference=false;
                 if(!touring)SwitchCamera();
                 flight.CoastView(coastView++);
                 Draw(clock,view.aspect,0,true,true);
@@ -274,7 +356,9 @@ namespace ShaderLabCourse.Showcase
             var lightProjection=Matrix4x4.Ortho(-span,span,-span,span,.1f,455);
             var lightVP=MakeVP(lightProjection,pivot+sun*225,lightLook);
             views.Set(projection*CoastVisibility.CameraSpace(eye,aim),
-                lightProjection*CoastVisibility.CameraSpace(pivot+sun*225,lightLook));
+                lightProjection*CoastVisibility.CameraSpace(pivot+sun*225,lightLook),
+                eye,look,Atan(half*aspect),inside?null:world.Walls,atSea,
+                new V(world.Vessel.x,5,world.Vessel.y));
             var id=Matrix4x4.identity;
             void Common(MaterialPropertyBlock target)
             {
@@ -448,7 +532,7 @@ namespace ShaderLabCourse.Showcase
             if(weaving && crossing.Released && !crossed)
                 uniforms.SetFloat("_DawnFade",SmoothStep(0,1,(crossing.Finale-8.34f)/.66f));
             bool cinematic=weaving && (crossing.InShot || crossing.TimeHere<3.3f) && !session.chart && !session.paused;
-            bool meter=atSea && !session.hideHud && !journey.Active && !cinematic && ((!session.reef.Engaged && !session.ViewingPort) || session.chart);
+            bool meter=atSea && !views.Inspect && !session.hideHud && !journey.Active && !cinematic && ((!session.reef.Engaged && !session.ViewingPort) || session.chart);
             uniforms.SetFloat("_Iris",journey?.Curtain??0);
             uniforms.SetFloat("_Bars",inside?stage.Camera.Bars:cinematic?crossing.Letterbox:0);
             uniforms.SetVector("_Vessel",world.Vessel);

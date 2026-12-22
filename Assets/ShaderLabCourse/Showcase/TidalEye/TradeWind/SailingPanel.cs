@@ -218,6 +218,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
 
         public void Dispose()
         {
+            DisposeScope();
             foreach(var f in new[]{body,title,number})
             {
                 if(!f) continue;

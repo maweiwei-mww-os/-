@@ -67,11 +67,11 @@ namespace ShaderLabCourse.Showcase.TradeWind
             block.SetFloat(LimitId,Voyage.Limit);
         }
 
-        public static void BuildOuter(System.Action<Mesh> add)
+        public static void BuildOuter(System.Action<Mesh> add,System.Collections.Generic.List<Bounds> walls=null)
         {
             for(int i=0;i<Outer.Length;i++)
             {
-                var mesh=new InkMesh();
+                var mesh=new InkMesh{Walls=walls};
                 Headland(mesh,Outer[i],i);
                 add(mesh.Bake("Outer coast / "+i,separateFaces:true));
             }
@@ -150,6 +150,28 @@ namespace ShaderLabCourse.Showcase.TradeWind
                     }
                 }
                 V summit=foot+x*(bend*xRadius)+Up(high*(needle && !apron?1.052f:1f));
+                // Fit a solid core to the lower rings of each closed crag.
+                // Every side triangle in this height range stays outside the
+                // corresponding radial half-plane. No boxes span an archway.
+                if(m.Walls!=null && high>20 && !apron)
+                {
+                    float ceiling=high*.52f, radius=float.MaxValue;
+                    for(int k=0;k<n;k++)
+                    {
+                        int q=k*rows,s=(q+rows)%N;
+                        V outward=vert[q]+vert[s]-2*foot;
+                        outward.y=0;outward.Normalize();
+                        for(int j=0;j<rows-1;j++)
+                        {
+                            V a=vert[q+j],b=vert[s+j],c=vert[q+j+1],d=vert[s+j+1];
+                            if(Min(Min(a.y,b.y),Min(c.y,d.y))>ceiling)continue;
+                            radius=Min(radius,Min(Min(V.Dot(a-foot,outward),V.Dot(b-foot,outward)),
+                                Min(V.Dot(c-foot,outward),V.Dot(d-foot,outward))));
+                        }
+                    }
+                    if(radius>2 && radius<float.MaxValue)
+                        m.Walls.Add(new Bounds(foot+Up(ceiling*.5f),new V(radius*1.31f,ceiling-.5f,radius*1.31f)));
+                }
                 for(int k=0;k<n;k++)
                 for(int j=0;j<rows;j++)
                 {

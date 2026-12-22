@@ -104,6 +104,26 @@ namespace ShaderLabCourse.Showcase.TradeWind
             else if(index==1)Place(new V(-82,124,-156),14,-3,66);
             else Place(new V(-82,191,-110),-17,11,66);
         }
+        public void OcclusionView(int index)
+        {
+            switch(index%3)
+            {
+                case 0: Place(new V(-29,17,53),-33,0,74);break;
+                case 1: Place(new V(-53,8,2),23,-4,46);break;
+                default: Place(new V(328,14,186),27,-14,63);break;
+            }
+        }
+        public void SideView(V origin,Quaternion direction)
+        {
+            if((origin-new V(-33,16,55)).sqrMagnitude<16*16)
+            {
+                Place(new V(-6,29,26),-46,24,69);
+                return;
+            }
+            V eye=origin+direction*V.right*41+V.up*33;
+            V ray=(origin+direction*V.forward*36-eye).normalized;
+            Place(eye,Atan2(ray.x,ray.z)*Rad2Deg,-Asin(ray.y)*Rad2Deg,69);
+        }
         public void CoastView(int index)
         {
             V pos,aim;
