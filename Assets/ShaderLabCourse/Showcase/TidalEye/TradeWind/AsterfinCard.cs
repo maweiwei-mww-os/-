@@ -18,14 +18,18 @@ namespace ShaderLabCourse.Showcase
         float cardZoom, cardScale, cardClock, cardPress, cardHeat;
 
         const int CollectionSize=12;
-        // Each folio is a diptych. Shader UVs select one of the two plates.
-        static readonly string[] Folios={"GroveFolio","SummitFolio","EmbersFolio","HuntFolio"};
+        // Index zero keeps the ocean print outside the automatic tour.
+        static readonly string[] PrintNames={
+            "Asterfin","AshenPass","Oathblade","StarlightPass","StoneKing",
+            "RoundDoor","GroveFolio","SkyHunter","WarCamp","StoneVale","Wyrm","WinterPack","WebMist"};
+        static readonly string[] Vales={
+            null,"EmberVale","WinterVale","MoonVale","HearthVale","RoundDoor","GroveFolio",
+            "SummitFolio","SummitFolio","EmbersFolio","EmbersFolio","HuntFolio","HuntFolio"};
+        // The astrolabe on 5–12 is procedural. The extra texture on 5 is the room.
+        static readonly string[] ReverseNames={"DeepReverse","ElderTree","MortalSeal","ElvenSeal","DwarvenSeal","Inglenook"};
         Texture2D ringScript;
         bool reading;
         Vector4 focusPoint;
-        static readonly string[] PrintNames={"Asterfin","AshenPass","BladePass","StarlightPass","DwarvenPass"};
-        static readonly string[] ReverseNames={"DeepReverse","ElderTree","MortalSeal","ElvenSeal","DwarvenSeal"};
-        static readonly string[] Vales={null,"EmberVale","WinterVale","MoonVale","HearthVale"};
         int printIndex,nextPrint,turnSign;
         float turnTime,turnStartYaw,turnStartPitch,turnScale,reelClock;
         bool turning,exchanged,screening;
@@ -34,11 +38,9 @@ namespace ShaderLabCourse.Showcase
         bool SelectPrint(int index)
         {
             if(!cardMaterial || index<0 || index>CollectionSize)return false;
-            bool folio=index>=5;
-            string art=folio?Folios[(index-5)/2]:PrintNames[index];
-            var front=Resources.Load<Texture2D>("TradeWind/"+art);
-            var back=folio?front:Resources.Load<Texture2D>("TradeWind/"+ReverseNames[index]);
-            var landscape=folio?front:(index==0?null:Resources.Load<Texture2D>("TradeWind/"+Vales[index]));
+            var front=Resources.Load<Texture2D>("TradeWind/"+PrintNames[index]);
+            var back=index<ReverseNames.Length?Resources.Load<Texture2D>("TradeWind/"+ReverseNames[index]):front;
+            var landscape=index==0?null:Resources.Load<Texture2D>("TradeWind/"+Vales[index]);
             if(!front || !back || (index>0 && !landscape))return false;
             cardMaterial.SetTexture("_Artwork",front);
             cardMaterial.SetTexture("_Reverse",back);
@@ -344,7 +346,7 @@ namespace ShaderLabCourse.Showcase
             if(cardIdle)cardTarget=new Vector2(14*Sin(cardClock*.54f-.73f),7*Cos(cardClock*.67f-.9f));
             bool kindle=printIndex>0 && cardDrag && cardPress>.18f;
             bool seal=printIndex>=2 && printIndex<=4 && Cos(cardAngle.x*Deg2Rad)>0;
-            float rate=seal?(printIndex==3?.95f:.62f):1.55f;
+            float rate=seal?(printIndex==3?.95f:.62f):(printIndex==5?.88f:1.55f);
             cardHeat=MoveTowards(cardHeat,kindle?1:0,dt*(kindle?rate:.74f));
             cardAngle=Vector2.Lerp(cardAngle,cardTarget,1-Exp(-dt*(cardDrag?24:9)));
             cardScale=Lerp(cardScale,cardZoom,1-Exp(-dt*12));
@@ -357,9 +359,9 @@ namespace ShaderLabCourse.Showcase.TradeWind
     internal sealed partial class SailingPanel
     {
         static readonly string[] DeckNames={"星鲸    ·    特别篇","至尊魔戒    ·    收藏","人类    ·    九戒","精灵    ·    三戒","矮人    ·    七戒",
-            "霍比特人    ·    家园之钥","恩特    ·    初生之种","巨鹰    ·    晨曦飞羽","半兽人    ·    赤焰战斧",
-            "巨魔    ·    寒铁重锤","龙族    ·    熔火龙卵","座狼    ·    霜月獠牙","巨蛛    ·    暮色晶茧"};
-        internal void CardGuide(int index,bool reading)
+            "霍比特人    ·    绿门归家","恩特    ·    初生之种","巨鹰    ·    掠过云脊","半兽人    ·    雨中战斧",
+            "巨魔    ·    断镣峡谷","龙族    ·    灰烬之瞳","座狼    ·    雪原追猎","巨蛛    ·    露网深林"};
+        internal void CardGuide(int index,bool reading,bool back)
         {
             if(type==null)Prepare();
             scale=Min(Screen.width/755f,Screen.height/860f);
@@ -373,8 +375,10 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 return;
             }
             string hint=index==1?"I 铭文    ":"";
+            string action=index==5 && !back?"按住开门":index==2 && back?"按住重铸":"按住唤醒";
+            string turn=index==2 && !back?"单击看断剑":index==4 && !back?"单击看王冠":"单击翻面";
             Text(x,26,DeckNames[index],18,new Color32(252,228,181,248),title);
-            Text(x,h-26,hint+"← → 换卡    移入感应    按住唤醒    单击翻面    拖动旋转    滚轮缩放    R 巡展    H 隐藏    Esc 返回",
+            Text(x,h-26,hint+"← → 换卡    移入感应    "+action+"    "+turn+"    拖动旋转    滚轮缩放    R 巡展    H 隐藏    Esc 返回",
                  15,new Color32(231,226,212,241));
         }
     }

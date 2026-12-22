@@ -20,6 +20,17 @@ namespace ShaderLabCourse.Showcase
             var target=new RenderTexture(w,h,0,RenderTextureFormat.ARGB32);
             var image=new Texture2D(w,h,TextureFormat.RGBA32,false);
             using var capture=new CommandBuffer{name="Trade Wind / card probe"};
+            // Capture the changed faces from the same render target and pose
+            // as the tests. Each cell retains the in-game frame and shadow.
+            const int cellWidth=672,cellHeight=902;
+            var collection=realms?new Texture2D(cellWidth*3,cellHeight*3,TextureFormat.RGB24,false):null;
+            void Collect(int slot)
+            {
+                RenderTexture.active=target;
+                collection.ReadPixels(new Rect((w-cellWidth)/2,64,cellWidth,cellHeight),
+                                      cellWidth*(slot%3),cellHeight*(2-slot/3),false);
+                RenderTexture.active=before;
+            }
             Color32[] Frame(string name,float yaw,float pitch,bool foil=true,float time=1.25f,float zoom=1)
             {
                 SetCardPose(yaw,pitch,zoom,(float)w/h,time,foil,true);
@@ -65,7 +76,7 @@ namespace ShaderLabCourse.Showcase
                 if(face<250 || left<250 || right<250)
                     throw new System.Exception("Static card or scenery: "+name);
             }
-            void Hover(string name,Color32[] idle)
+            void Hover(string name,Color32[] idle,float yaw=0)
             {
                 // Keep pose, exposure and time fixed. Only the pointer enters the card.
                 var previous=cardMaterial.GetVector("_CardTouch");
@@ -73,8 +84,11 @@ namespace ShaderLabCourse.Showcase
                 {
                     // At t=1.25 the Elven seal has an open centre. Hover its top stone.
                     var point=name=="Elf"?new Vector4(.104f,.532f,1,0):new Vector4(0,.22f,1,0);
+                    if(name=="DwarfRelic")point=new Vector4(.106f,.23f,1,0);
+                    if(name=="HumanRelic")point=new Vector4(-.07f,-.044f,1,0);
+                    if(name=="Dragons")point=new Vector4(.19f,.28f,1,0);
                     cardMaterial.SetVector("_CardTouch",point);
-                    int face=Different(idle,Frame(name+"Hover",0,0),9,540,960,280,820);
+                    int face=Different(idle,Frame(name+"Hover",yaw,0),9,540,960,280,820);
                     Debug.Log($"MedusaBayCheck: {name} hover face={face}");
                     if(face<250)throw new System.Exception("No visible hover response: "+name);
                 }
@@ -84,7 +98,10 @@ namespace ShaderLabCourse.Showcase
             {
                 if(!SelectPrint(index))throw new System.Exception("Missing print: "+name);
                 var rings=Frame(name,0,0);
+                if(index==5)Collect(2);
+                if(index>=7)Collect(index-4);
                 var relic=Frame(name+"Relic",180,0);
+                if(index==2 || index==4)Collect(index==2?0:1);
                 canvas.sharedMaterial.SetFloat("_Kindle",1);
                 var charged=Frame(name+"Power",0,0);
                 var awake=Frame(name+"Awake",180,0);
@@ -98,6 +115,13 @@ namespace ShaderLabCourse.Showcase
                 InMotion(name,rings,0);
                 InMotion(name+"Relic",relic,180);
                 Hover(name,rings);
+                if(index==2 || index==4)Hover(name+"Relic",relic,180);
+                if(index==5)
+                {
+                    cardMaterial.SetFloat("_Kindle",.56f);
+                    Frame("Threshold",-12,4,zoom:1.48f);
+                    cardMaterial.SetFloat("_Kindle",0);
+                }
             }
             try
             {
@@ -143,6 +167,7 @@ namespace ShaderLabCourse.Showcase
                             var prints=new[]{"Ring","Human","Elf","Dwarf","Hobbits","Ents","Eagles",
                                              "Orcs","Trolls","Dragons","Wargs","Spiders"};
                             for(int card=2;card<=prints.Length;card++)Realm(card,prints[card-1]);
+                            File.WriteAllBytes(Path.Combine(dest,"Nine.jpg"),collection.EncodeToJPG(96));
                             if(!SelectPrint(1))throw new System.Exception("Missing tour opener");
                             reelClock=0;
                             for(int card=1;card<=prints.Length;card++)
@@ -187,6 +212,7 @@ namespace ShaderLabCourse.Showcase
                 RenderTexture.active=before;
                 Object.DestroyImmediate(target);
                 Object.DestroyImmediate(image);
+                if(collection)Object.DestroyImmediate(collection);
                 Object.DestroyImmediate(audio);
             }
             void Report(Shader shader)
@@ -518,7 +544,12 @@ namespace ShaderLabCourse.Showcase
             var scene=Object.FindObjectOfType<TidalEye>();
             if(!scene)return;
 #if TRADEWIND_RING_PLAYER
-            if(!scene.OpenCard())Debug.LogError("Could not open the ring card at startup");
+            if(!scene.OpenCard()){Debug.LogError("Could not open the ring card at startup");return;}
+            int at=System.Array.IndexOf(args,"-print");
+            if(at>=0 && at+1<args.Length && int.TryParse(args[at+1],out int index) && index>=1 && index<=CollectionSize)
+            {
+                if(!scene.SelectPrint(index))Debug.LogError("Missing print "+index);
+            }
 #endif
             if(capture)scene.StartCoroutine(scene.InspectionFrame(card));
         }

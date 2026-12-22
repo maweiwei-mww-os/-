@@ -113,7 +113,8 @@ namespace ShaderLabCourse.Showcase
             if(!Application.IsPlaying(gameObject) || session==null)return;
             if(cardMaterial)
             {
-                if(!cardHide && !screening && Event.current.type==EventType.Repaint)session.panel.CardGuide(printIndex,reading);
+                if(!cardHide && !screening && Event.current.type==EventType.Repaint)
+                    session.panel.CardGuide(printIndex,reading,Cos(cardAngle.x*Deg2Rad)<0);
                 return;
             }
             if(touring && Event.current.type==EventType.Repaint && session.score.Notice>0)

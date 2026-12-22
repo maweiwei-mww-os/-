@@ -33,6 +33,7 @@ float3 realmLight(float2 screen,float2 tilt)
         float2 sky=float2(.135+.72*uv.x,.30+.40*uv.y);
         sky+=.013*float2(sin(.5*t),cos(.31*t));
         sky.x=(sky.x+fmod(_Relic-5.,2.))*.5;
+        if(_Relic<5.5)sky=float2(.061+.878*uv.x,.708+.255*uv.y)+.01*sin(t*.38);
         float drift=cloud(uv*float2(6.,4.)+float2(t*.24,.09*t));
         c=valeSample(sky,1.3)*(.74+.40*drift)+.084*drift;
     }

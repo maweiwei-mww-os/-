@@ -1,12 +1,13 @@
 #ifndef TRADEWIND_LEGENDS
 #define TRADEWIND_LEGENDS
 #include "FreeVale.hlsl"
-#include "IronVale.hlsl"
-#include "WildVale.hlsl"
+#include "GreenDoor.hlsl"
+#include "IronChronicles.hlsl"
+#include "WildChronicles.hlsl"
 
 float3 chapterDye(int id)
 {
-    if(id==5)return float3(1.,.67,.17);
+    if(id==5)return float3(.52,.83,.31);
     if(id==6)return float3(.37,1.,.41);
     if(id==7)return float3(1.,.83,.47);
     if(id==8)return float3(1.,.21,.068);
@@ -63,10 +64,11 @@ float3 chapterCompass(float2 p,float3 dye,float t,int id,float pix)
     return field;
 }
 
-float3 chapterFace(float2 p,float3 ray,float pix,float3 paper,int id,float t)
+float3 entFace(float2 p,float3 ray,float pix,float3 paper,float t)
 {
+    // The Ent seed retains the original amber material and growing shoot.
     float2 q=p-float2(0.,.22);
-    float3 dye=chapterDye(id);
+    float3 dye=chapterDye(6);
     float2 mouse=p-_CardTouch.xy;
     float heat=_Kindle;
     float mist=cloud(float2(q.x*4.-.17*t,q.y*8.)+.42*cloud(7.*p+.28*t));
@@ -77,9 +79,16 @@ float3 chapterFace(float2 p,float3 ray,float pix,float3 paper,int id,float t)
     float3 c=paper+dye*(.19+.31*heat)*sky*(mist+.53*rays);
     c+=dye*(.13*pull+.072*hits);
     c+=dye*cinders(p,t*.61,11.)*(.54+heat);
-    [branch] if(id<=6)c=FreeVale(p,ray,pix,c,id);
-    else if(id==7 || id>=11)c=WildVale(p,ray,pix,c,id);
-    else c=IronVale(p,ray,pix,c,id);
-    return c;
+    return FreeVale(p,ray,pix,c);
+}
+
+float3 chapterFace(float2 p,float3 ray,float pix,float3 paper,int id,float t)
+{
+    float3 colour=paper;
+    [branch] if(id==5)colour=GreenDoor(p,ray,pix,paper);
+    else if(id==6)colour=entFace(p,ray,pix,paper,t);
+    else if(id==7 || id>=11)colour=WildChronicles(p,ray,pix,paper,id);
+    else colour=IronChronicles(p,ray,pix,paper,id);
+    return colour;
 }
 #endif

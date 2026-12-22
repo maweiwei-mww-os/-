@@ -1,92 +1,6 @@
 #ifndef TRADEWIND_FREE_VALE
 #define TRADEWIND_FREE_VALE
 
-// The bow has three piercing holes and a stone set between the lobes.
-// The wards are cut through the entire thickness of the bit.
-float valeKey(float3 q)
-{
-    float r=length(q.xz);
-    float shaft=max(r-.034,abs(q.y+.143)-.351);
-    float ring=max(r-.053,abs(abs(q.y+.09)-.222)-.018);
-    float collar=max(r-.045,abs(q.y-.087)-.009);
-    float bit=max(abs(q.x-.104)-.083,max(abs(q.y+.411)-.063,abs(q.z)-.023));
-    bit=max(bit,min(.102-q.x,abs(q.y+.413)-.020));
-    bit=max(bit,min(.023-abs(q.x-.082),.021-abs(q.y+.357)));
-    float d=min(min(shaft,bit-.004),min(ring,collar)-.003);
-    float2 p=float2(abs(q.x),q.y-.254);
-    float hole=min(abs(length(p-float2(0.,.132))-.097),
-                   abs(length(p-float2(.123,-.011))-.096));
-    float bow=length(float2(hole,q.z*1.09))-.027;
-    float bezel=length(float2(length(p)-.076,q.z))-.017;
-    float gem=length(float3(p,q.z*1.2))-.071;
-    return min(min(bow,bezel),min(d,gem));
-}
-
-float3 valeKeyMetal(float3 q,float3 rd,float heat,float t)
-{
-    float2 h=float2(.0006,0.);
-    float3 n=normalize(float3(valeKey(q+h.xyy)-valeKey(q-h.xyy),
-                              valeKey(q+h.yxy)-valeKey(q-h.yxy),
-                              valeKey(q+h.yyx)-valeKey(q-h.yyx))+1.e-8);
-    float3 r=reflect(rd,n);
-    float rough=cloud(q.xy*140.+q.z*44.);
-    float sky=r.y+.18*r.x+.08*sin(9.*r.z)+.029*rough;
-    float sun=soft((sky-.32)*6.)+.72*soft((r.x+.62+.1*r.z)*10.);
-    float glint=soft((r.z-.7)*17.)+.84*soft((sky+.43)*18.);
-    float3 brass=float3(.92,.58,.201);
-    float3 c=brass*(.59+.25*r.y+.17*r.z+.18*rough);
-    c*=1.-.76*soft((sky+.058)*9.);
-    c+=float3(.74,.53,.26)*sun+float3(.84,.72,.36)*glint;
-    float2 p=q.xy-float2(0.,.254);
-    if(length(p)<.062)
-    {
-        // A cut moss-green cabochon with a moving reflected window.
-        float facet=cos(9.*atan2(p.y,p.x)+.19*sin(t));
-        c=float3(.012,.22,.135)*(.39+.93*r.y+.73*facet)+float3(.034,.5,.32)*(.35+heat);
-        c+=sun*.35+glint*.44;
-    }
-    if(q.y<.068 && q.y>-.285)
-    {
-        float wire=cos(q.y*177.+2.*atan2(q.z,q.x));
-        c*=.47+.53*smoothstep(-.81,-.16,wire);
-    }
-    float edge=1.-saturate(dot(-rd,n));
-    return c+edge*edge*float3(.44,.36,.14)+brass*heat*.12;
-}
-
-float3 valeLock(float2 p,float3 rd,float pix,float3 paper,float t,float heat)
-{
-    // A circle of light sweeps around the door as the key turns in its lock.
-    float2 halo=p+rd.xy*.059;
-    float radius=length(halo);
-    float phase=atan2(halo.y,halo.x);
-    float doorway=soft((radius-.425)*114.)+.56*soft((radius-.451)*186.);
-    float notches=soft(sin(36.*phase)*4.)*soft((radius-.438)*175.);
-    float shine=soft(sin(.5*phase-t*1.07-heat*2.)*3.);
-    float light=(.26+.49*heat+shine*.53)*doorway+notches*heat;
-    light+=soft((radius-.42)*15.)*(.28+.34*shine)+.30*soft(radius*4.);
-    paper+=float3(1.,.68,.208)*light*(.13+.9*heat);
-    float roll=.73+.058*sin(t*.89)-.57*heat;
-    float turn=.17*sin(.81*t)+heat*3.141593+.28*_CardTouch.x*_CardTouch.z;
-    float3 ro=float3(goldRotate(p,-roll),-.051);
-    rd.xy=goldRotate(rd.xy,-roll);
-    if(length(ro.xy)>.665)return paper;
-    ro.xz=goldRotate(ro.xz,turn);
-    rd.xz=goldRotate(rd.xz,turn);
-    float nearest=-dot(ro,rd);
-    float travel=nearest-.56,at=travel,best=2.;
-    [loop] for(int i=0;i<42;i++)
-    {
-        float d=valeKey(ro+travel*rd);
-        if(d<best){best=d;at=travel;}
-        if(d<.055*pix || travel>nearest+.55)break;
-        travel+=max(d*.81,pix*.072);
-    }
-    if(best>pix)return paper;
-    float3 colour=valeKeyMetal(ro+rd*at,rd,heat,t);
-    return lerp(paper,colour,1.-smoothstep(.01*pix,pix*.67,best));
-}
-
 // A pointed blade with silver midrib, alternating etched veins and a
 // rolled edge, opening out from its attachment point on the shoot.
 float3 valeLeaf(float2 p,float angle,float growth,float pix,float3 paper)
@@ -149,16 +63,15 @@ float3 valeSeed(float2 p,float3 rd,float pix,float3 paper,float t,float heat)
     return lerp(paper,core,1.-smoothstep(1.-pix*4.,1.+pix*4.,r));
 }
 
-float3 FreeVale(float2 p,float3 ray,float pix,float3 c,int id)
+float3 FreeVale(float2 p,float3 ray,float pix,float3 c)
 {
     float t=_CardView.z,heat=_Kindle;
     float3 rd=normalize(float3(.61*ray.xy,min(ray.z,-.71*length(ray.xy))));
     float2 q=p-float2(0.,.221+.013*sin(1.31*t));
     float touch=soft(length(p-_CardTouch.xy)*7.)*_CardTouch.z;
-    float3 light=id==5?float3(1.,.71,.21):float3(.88,.90,.31);
+    float3 light=float3(.88,.90,.31);
     c+=light*.12*touch;
-    [branch] if(id==5)c=valeLock(q,rd,pix,c,t,heat);
-    else c=valeSeed(q,rd,pix,c,t,heat);
+    c=valeSeed(q,rd,pix,c,t,heat);
     float motes=cinders(q+.14*rd.xy,t*.79,8.6);
     return c+light*motes*(.41+.57*heat+touch);
 }

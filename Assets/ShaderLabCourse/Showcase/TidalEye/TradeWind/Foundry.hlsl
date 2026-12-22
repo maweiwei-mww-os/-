@@ -179,9 +179,8 @@ float3 plateColour(sampler2D plate,float2 uv)
 }
 
 #include "RingsOfPower.hlsl"
-#include "BladeRelic.hlsl"
+#include "OldKings.hlsl"
 #include "StarlightRelic.hlsl"
-#include "CrownRelic.hlsl"
 
 #include "Legends.hlsl"
 #include "AshMagic.hlsl"
@@ -194,7 +193,7 @@ float3 giltPrint(float2 p,float3 ray,float2 tilt,float margin,float pix,float3 s
     bool artifact=folk>=2?!front:front;
     if(!front)ray.xz=-ray.xz;
     float2 uv=p/(2.*(cardSize-.012))+.5;
-    if(folk>=5)uv.x=.5*(uv.x+((folk-5)&1));
+    if(folk==6)uv.x=.5*(uv.x+1.);
     float3 ink=(folk>=5 || artifact)?plateColour(_Artwork,uv):plateColour(_Reverse,uv);
     float t=_CardView.z;
     float ash=_Kindle;
@@ -211,7 +210,22 @@ float3 giltPrint(float2 p,float3 ray,float2 tilt,float margin,float pix,float3 s
     float sheet=coin(floor((p+1.)*707.))-.5;
     float grain=grains(p,tilt,116.)*(1.-smoothstep(.004,.009,pix));
     float3 tint=.55*spectrum+.45*float3(1.,.70,.39);
-    if(_CardView.w>.5)
+    bool plate=(front && (folk==5 || folk>=7)) || (!front && (folk==2 || folk==4));
+    if(plate)
+    {
+        // Reserve metallic response for the frame and the letterpress title.
+        // The subject has its own local light, including weather and wear.
+        float foilEdge=max(1.-smoothstep(.024,.090,margin),1.-smoothstep(-.69,-.54,p.y));
+        float fibres=cloud(p*float2(115.,217.))-.5;
+        float rub=cloud(p*18.+fibres*.34);
+        float bevel=soft((margin-.034)*29.);
+        c*=.972+.031*rub+.027*fibres;
+        c+=.014*sheet;
+        c*=1.-.18*(1.-rub)*bevel;
+        if(_CardView.w>.5)
+            c+=foilEdge*gilt*((key*.28+.088*ambient+ridge)*float3(1.,.85,.58)+grain*.41);
+    }
+    else if(_CardView.w>.5)
     {
         c*=.90+.09*light+.07*ambient;
         c+=gilt*((.37*key+.11*ambient+ridge)*float3(1.,.84,.52)+.092*tint);
@@ -233,15 +247,8 @@ float3 giltPrint(float2 p,float3 ray,float2 tilt,float margin,float pix,float3 s
     else if(artifact && folk>=2)
     {
         float3 objectColour=c;
-        [branch] if(folk==2)
-        {
-            float storm=cloud(p*float2(4.,10.)+float2(.30,.21)*t);
-            objectColour+=soft((p.y-.1)*4.)*storm*float3(.111,.14,.177);
-            objectColour=BladeRelic(p,ray,pix,objectColour);
-            objectColour+=cinders(float2(p.x+.18*t,-p.y)+.09*tilt,t*2.54,14.)*float3(.70,.84,.94);
-        }
-        else if(folk==3)objectColour=StarlightRelic(p,ray,pix,c);
-        else objectColour=CrownRelic(p,ray,pix,c);
+        [branch] if(folk==3)objectColour=StarlightRelic(p,ray,pix,c);
+        else objectColour=OldKings(p,ray,pix,c,folk);
         c=lerp(c,objectColour,image);
     }
     else if(artifact)
