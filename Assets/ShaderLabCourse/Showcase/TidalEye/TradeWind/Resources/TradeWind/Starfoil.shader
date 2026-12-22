@@ -4,6 +4,8 @@ Shader "ShaderLabCourse/Showcase/Starfoil"
     {
         _Artwork ("Front print",2D) = "white" {}
         _Reverse ("Engraved back",2D) = "black" {}
+        _Landscape ("Realm",2D) = "black" {}
+        _Passage ("Turn",Range(0,1)) = 0
         _Relic ("Artifact print",Float) = 0
         _Kindle ("Fire",Range(0,1)) = 0
         _MoveSpeed ("Foil flow (UV / second)",Vector) = (.08,.03,0,0)
@@ -22,8 +24,8 @@ Shader "ShaderLabCourse/Showcase/Starfoil"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
 
-            sampler2D _Artwork, _Reverse;
-            float _Relic, _Kindle;
+            sampler2D _Artwork, _Reverse, _Landscape;
+            float _Relic, _Kindle, _Passage;
             float4 _MoveSpeed;
             float4x4 _ViewToCard;
             float4 _CardView; // aspect, magnification, time, foil
@@ -60,14 +62,6 @@ Shader "ShaderLabCourse/Showcase/Starfoil"
             // A low-contrast velvet field with defocused glints, behind the print.
             float3 studio(float2 uv,float2 px,float2 tilt)
             {
-                if(_Relic>.5)
-                {
-                    float2 pos=uv+float2(.39,-.45)+tilt*.07;
-                    float3 velvet=float3(.021,.021,.025)+float3(.179,.165,.144)*exp2(-dot(pos,pos)*1.49);
-                    pos=uv+float2(-.46,.55)-tilt*.04;
-                    velvet+=float3(.121,.072,.035)*exp2(-dot(pos,pos)*2.53)*(1.+.41*_Kindle);
-                    return velvet+.022*(coin(px)-.5);
-                }
                 float3 col=float3(.015,.025,.069);
                 float2 p=uv+float2(.45,-.34)+tilt*.13;
                 col+=float3(.068,.24,.31)*exp2(-dot(p,p)*1.55);
@@ -185,6 +179,7 @@ Shader "ShaderLabCourse/Showcase/Starfoil"
             }
 
             #include "../../Foundry.hlsl"
+            #include "../../Realms.hlsl"
 
             float3 renderCard(float2 uv,float2 px)
             {
@@ -196,7 +191,9 @@ Shader "ShaderLabCourse/Showcase/Starfoil"
                 float3 cam=mul(basis,float3(0.,0.,lens));
                 float3 ray=mul(basis,float3(q,-lens));
                 float3 N=cam/lens;
-                float3 bg=studio(screen*2.,px,N.xy);
+                float3 bg;
+                [branch] if(_Relic>.5)bg=realmLight(screen*2.,px,N.xy);
+                else bg=studio(screen*2.,px,N.xy);
                 float2 shadow=q+float2(-.055,.086)-N.xy*.07;
                 shadow.x/=max(.17,length(N.yz));
                 shadow.y/=max(.42,length(N.xz));
@@ -261,6 +258,13 @@ Shader "ShaderLabCourse/Showcase/Starfoil"
             float4 frag(Varyings i):SV_Target
             {
                 float3 rgb=saturate(renderCard(i.uv,i.pos.xy));
+                if(_Passage>0.)
+                {
+                    float feather=cloud(i.uv*float2(6.,4.)+_CardView.z*.19);
+                    float veil=smoothstep(.14,1.,_Passage+(feather-.5)*.49*(1.-_Passage));
+                    float3 fire=float3(1.,.72,.36)*soft((i.uv.x-.5)*6.)*.46;
+                    rgb=lerp(rgb,float3(.041,.025,.020)+fire*(.44+feather),veil);
+                }
                 #if !defined(UNITY_COLORSPACE_GAMMA)
                     rgb=SRGBToLinear(rgb);
                 #endif

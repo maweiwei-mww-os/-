@@ -7,7 +7,7 @@ namespace ShaderLabCourse.Showcase
 {
     public sealed partial class TidalEye
     {
-        public void PreviewCard(string dest,bool ring=false)
+        public void PreviewCard(string dest,bool ring=false,bool realms=false)
         {
             const int w=1500,h=1000;
             var original=GetComponent<MeshRenderer>().sharedMaterial;
@@ -31,7 +31,7 @@ namespace ShaderLabCourse.Showcase
                 RenderTexture.active=target;
                 image.ReadPixels(new Rect(0,0,w,h),0,0,false);
                 RenderTexture.active=before;
-                File.WriteAllBytes(Path.Combine(dest,name+".png"),image.EncodeToPNG());
+                if(name!=null)File.WriteAllBytes(Path.Combine(dest,name+".png"),image.EncodeToPNG());
                 var pixels=image.GetPixels32();
                 // Sample only the card interior so a lit background cannot pass the check.
                 int low=765,high=0;
@@ -45,12 +45,43 @@ namespace ShaderLabCourse.Showcase
                 if(high-low<60)throw new System.Exception("Blank card face: "+name);
                 return pixels;
             }
-            int Different(Color32[] a,Color32[] b,int threshold)
+            int Different(Color32[] a,Color32[] b,int threshold,int x0=0,int x1=w,int y0=0,int y1=h)
             {
                 int count=0;
-                for(int i=0;i<a.Length;i++)
+                for(int y=y0;y<y1;y++)
+                for(int i=y*w+x0;i<y*w+x1;i++)
                     if(Mathf.Abs(a[i].r-b[i].r)+Mathf.Abs(a[i].g-b[i].g)+Mathf.Abs(a[i].b-b[i].b)>threshold)count++;
                 return count;
+            }
+            void InMotion(string name,Color32[] first,float yaw)
+            {
+                // Straight-on at zoom 1, the card spans x=452..1048. Ignore
+                // its rim and shadow so moving scenery cannot hide a frozen face.
+                var later=Frame(null,yaw,0,time:3.25f);
+                int face=Different(first,later,9,540,960,280,820);
+                int left=Different(first,later,9,40,370,100,900);
+                int right=Different(first,later,9,1130,1460,100,900);
+                Debug.Log($"MedusaBayCheck: {name} motion face={face} left={left} right={right}");
+                if(face<250 || left<250 || right<250)
+                    throw new System.Exception("Static card or scenery: "+name);
+            }
+            void Realm(int index,string name)
+            {
+                if(!SelectPrint(index))throw new System.Exception("Missing print: "+name);
+                var rings=Frame(name,0,0);
+                var relic=Frame(name+"Relic",180,0);
+                canvas.sharedMaterial.SetFloat("_Kindle",1);
+                var charged=Frame(name+"Power",0,0);
+                var awake=Frame(name+"Awake",180,0);
+                canvas.sharedMaterial.SetFloat("_Kindle",0);
+                if(Different(rings,relic,24,540,960,280,820)<20000)
+                    throw new System.Exception("Rings and relic look identical: "+name);
+                if(Different(rings,charged,15,540,960,280,820)<1000)
+                    throw new System.Exception("Rings did not activate: "+name);
+                if(Different(relic,awake,15,540,960,280,820)<1000)
+                    throw new System.Exception("Relic did not activate: "+name);
+                InMotion(name,rings,0);
+                InMotion(name+"Relic",relic,180);
             }
             try
             {
@@ -65,11 +96,11 @@ namespace ShaderLabCourse.Showcase
                 {
                     if(!audible.mute || !silent.mute)throw new System.Exception("Card did not silence the scene");
                     var shader=canvas.sharedMaterial.shader;
-                    if(!ring && !SelectPrint(false))throw new System.Exception("Missing whale card");
+                    if(!SelectPrint(ring?1:0))throw new System.Exception("Missing initial card");
                     var front=Frame("Front",0,0);
                     var foil=Frame("Tilt",23,-11);
-                    var later=Frame("Flow",23,-11,true,3.25f);
-                    var matte=Frame("Matte",23,-11,false);
+                    var later=Frame(realms?null:"Flow",23,-11,true,3.25f);
+                    var matte=Frame(realms?null:"Matte",23,-11,false);
                     var back=Frame("Back",180,0);
                     if(ring)
                     {
@@ -82,10 +113,38 @@ namespace ShaderLabCourse.Showcase
                         int heated=Different(front,kindled,24);
                         if(heated<1000)throw new System.Exception("Kindle had no visible effect");
                         if(Different(front,back,24)<50000)throw new System.Exception("Card flip failed");
-                        if(!SelectPrint(false))throw new System.Exception("Could not select whale card");
-                        int swapped=Different(front,Frame("Whale",0,0),24);
+                        if(realms)
+                        {
+                            InMotion("Ring",front,0);
+                            InMotion("Tree",back,180);
+                            Realm(2,"Human");
+                            Realm(3,"Elf");
+                            Realm(4,"Dwarf");
+                            if(!SelectPrint(1))throw new System.Exception("Missing tour opener");
+                            reelClock=0;
+                            for(int card=1;card<=4;card++)
+                            {
+                                bool litFront=false,seenBack=false,litBack=false;
+                                for(int step=0;step<250 && !turning;step++)
+                                {
+                                    ProjectReel(.05f);
+                                    float facing=Mathf.Cos(cardAngle.x*Mathf.Deg2Rad);
+                                    litFront|=facing>.9f && cardHeat>.95f;
+                                    seenBack|=facing<-.9f;
+                                    litBack|=facing<-.9f && cardHeat>.95f;
+                                }
+                                if(!turning || !litFront || !seenBack || (card!=1 && !litBack))
+                                    throw new System.Exception("Incomplete tour pose on "+card);
+                                for(int step=0;step<25 && turning;step++)AdvanceTurn(.05f);
+                                if(turning || printIndex!=card%4+1 || cardMaterial.GetFloat("_Passage")>.001f)
+                                    throw new System.Exception("Tour turn failed after "+card);
+                            }
+                            Debug.Log("MedusaBayCheck: four-print tour flipped, activated and returned to the ring.");
+                        }
+                        if(!SelectPrint(0))throw new System.Exception("Could not select whale card");
+                        int swapped=Different(front,Frame(realms?null:"Whale",0,0),24);
                         if(swapped<50000)throw new System.Exception("Switching prints did not change the image");
-                        if(!SelectPrint(true) || Different(front,Frame("Restored",0,0),12)>1000)
+                        if(!SelectPrint(1) || Different(front,Frame(realms?null:"Restored",0,0),12)>1000)
                             throw new System.Exception("Could not restore the ring print");
                         Debug.Log($"MedusaBayCheck: ring kindle changed {heated} pixels, whale changed {swapped}, print restored.");
                     }

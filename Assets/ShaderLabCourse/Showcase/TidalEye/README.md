@@ -2,20 +2,31 @@
 
 在 Unity 打开本目录的 `TidalEye.unity`，按 Play 后点一下 Game 画面。Windows 试玩版在 `output/TradeWind/WhaleSong/TradeWind.exe`。第五章对所有存档开放。开场停在风蚀原，可以按 **F** 下板探索，或直接按住 **W** 出发。按 **P** 查看操作。
 
-## 收藏卡 · 魔戒与星鲸
+## 收藏卡 · 中土诸族
 
-在 `TidalEye.unity` 运行时按 **F1** 打开。Windows 双击 `output/TradeWind/Ring/TradeWind.exe` 直接进入魔戒卡。展示时暂停场景逻辑并临时静音，按 **Esc** 或 **F1** 回到原处。
+在 `TidalEye.unity` 运行时按 **F1** 打开。Windows 双击 `output/TradeWind/Realms/TradeWind.exe` 直接进入至尊魔戒。展示时暂停场景逻辑并临时静音，按 **Esc** 或 **F1** 回到原处。
+
+| 按键 | 正面 | 翻面 | 周围景色 |
+| --- | --- | --- | --- |
+| 1 | 至尊魔戒 · 收藏 | 古树雕版 | 灰烬峡谷、火山和熔岩 |
+| 2 | 人类九戒 | 重铸断剑 | 风雪山城 |
+| 3 | 精灵三戒 | 星光圣瓶 | 月下森林、瀑布和萤火 |
+| 4 | 矮人七戒 | 失落王冠 | 地底锻炉与熔金 |
+| 5 | 星鲸特别篇 | 双鲸雕版 | 海蓝色展示台 |
 
 | 操作 | 效果 |
 | --- | --- |
 | 移动鼠标 / 按住左键拖动 | 随光倾斜 / 自由旋转 |
-| 长按左键 | 点亮魔戒刻纹，松开后火光渐退 |
-| Tab | 在魔戒和星鲸之间切换，保留当前角度 |
+| 长按左键 | 点亮戒指，或在信物面触发重铸、聚光、锻造 |
+| ← / → 或 Tab | 依次换卡 |
+| R | 开始或结束无界面巡展，依次演示前四张卡的正反面和激活状态 |
 | 单击左键 / 右键 | 翻面 / 恢复自动展示和默认大小 |
 | 滚轮 / H | 缩放 / 隐藏操作提示 |
 | 空格 | 停止自动摆动，切换哑光与金属箔 |
 
-两张卡共用 `TradeWind/Resources/TradeWind/Starfoil.shader`。其中 `renderCard` 把相机射线变换到卡片局部空间，与有厚度的圆角卡纸求交。
+所有卡共用 `TradeWind/Resources/TradeWind/Starfoil.shader`。其中 `renderCard` 把相机射线变换到卡片局部空间，与有厚度的圆角卡纸求交。巡展只控制镜头与交互，不会写入视频或播放音乐。
+
+**诸族**　`RingsOfPower.hlsl` 根据卡种排布戒指，选取最近的一枚计算戒身和镶嵌宝石的三维交点。`BladeRelic.hlsl`、`StarlightRelic.hlsl` 和 `CrownRelic.hlsl` 分别绘制三张卡的信物。环境采用原创生成的全景底图，`ValeWeather.hlsl` 和 `ForgeWeather.hlsl` 在对应地形上实时计算风雪、水流、烟雾与飞溅火星。停下鼠标可观察同一角度下的动态。
 
 **魔戒**　峡谷和古树是原创生成的平面印刷图。金戒由 `TradeWind/Foundry.hlsl` 中的 `goldDistance` 定义截面，`castRing` 在包围球内沿视线求交，计算内外壁法线、环境反射和刻纹。按住左键把 `_Kindle` 从 0 推到 1。斜看时观察戒孔里能看见的远山如何变化。
 

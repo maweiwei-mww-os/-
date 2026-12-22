@@ -198,20 +198,48 @@ float3 plateColour(sampler2D plate,float2 uv)
     return ink;
 }
 
+#include "RingsOfPower.hlsl"
+#include "BladeRelic.hlsl"
+#include "StarlightRelic.hlsl"
+#include "CrownRelic.hlsl"
+
+// The top inscription, the gold border and the letterpress area remain stationary.
+float3 passWeather(float2 p,float t,float heat,float3 ink)
+{
+    float sky=smoothstep(.095,.60,p.y)*(1.-smoothstep(.29,.52,abs(p.x)));
+    float2 st=p*float2(3.,6.)+float2(.21*t,-.11*t);
+    float fog=cloud(st+.49*cloud(2.2*st+.093*t));
+    float mist=soft((p.y-.035+.15*p.x)*6.);
+    float window=smoothstep(.025,.24,ink.r-ink.b)*smoothstep(.34,.68,ink.r);
+    float path=window*smoothstep(-.52,-.41,p.y)*(1.-smoothstep(-.19,.02,p.y));
+    // Move a molten front downhill along the red channel of the printed river.
+    float flow=cloud(float2(p.x*13.,p.y*22.+t*2.8)+fog*.65);
+    float pulse=.5+.5*sin(p.y*59.+8.7*t+flow*6.);
+    float3 c=ink*(1.+sky*(fog-.43)*.46);
+    c+=mist*fog*fog*float3(.105,.115,.12);
+    c+=path*float3(.42,.235,.041)*(.24+flow*.74+pulse*.51+heat);
+    c+=window*float3(.12,.056,.008)*(.51+.49*sin(7.*t+17.*p.x)+heat);
+    return c;
+}
+
 float3 giltPrint(float2 p,float3 ray,float2 tilt,float margin,float pix,float3 spectrum,float light,bool front)
 {
+    int folk=(int)(_Relic+.5);
+    bool power=folk>=2 && front;
+    bool artifact=folk>=2?!front:front;
+    if(!front)ray.xz=-ray.xz;
     float2 uv=p/(2.*(cardSize-.012))+.5;
     float3 ink;
-    if(front)ink=plateColour(_Artwork,uv);
+    if(artifact)ink=plateColour(_Artwork,uv);
     else ink=plateColour(_Reverse,uv);
     float t=_CardView.z;
     float ash=_Kindle;
-    float image=smoothstep(-.535,-.426,p.y)*(1.-smoothstep(.77,.9,p.y))*smoothstep(.045,.128,margin);
+    float image=smoothstep(-.535,-.426,p.y)*(1.-smoothstep(.81,.9,p.y))*smoothstep(.045,.128,margin);
     float3 c=ink;
     float brightness=dot(ink,float3(.30,.59,.11));
     float warm=smoothstep(.074,.30,ink.r-ink.b);
     float gilt=smoothstep(.18,.54,brightness)*(.22+.78*warm);
-    if(front)gilt*=1.-.88*image;
+    if(artifact)gilt*=1.-.88*image;
     float ridge=clamp((ddx(brightness)+ddy(brightness))*.72,-.24,.24);
     float across=dot(tilt,float2(2.15,-1.42))+p.x*.82+p.y*.36;
     float key=soft((across-.05)*5.)+.58*soft((across+.86)*8.);
@@ -228,13 +256,37 @@ float3 giltPrint(float2 p,float3 ray,float2 tilt,float margin,float pix,float3 s
         // A restrained diffraction band on the lacquer, separate from the foil.
         c+=tint*key*(.068+.074*brightness)+.033*light;
     }
-    if(front)
+    if(power)
     {
-        float lava=warm*smoothstep(.19,.47,ink.r)*smoothstep(-.55,-.39,p.y)*(1.-smoothstep(-.21,.036,p.y));
-        c+=float3(.26,.093,.007)*lava*(.39+.23*sin(t*2.1+7.*p.x)+ash);
+        float3 group=RingsOfPower(p,ray,pix,c,folk);
+        c=lerp(c,group,image);
+    }
+    else if(artifact && folk>=2)
+    {
+        float3 objectColour=c;
+        [branch] if(folk==2)
+        {
+            float storm=cloud(p*float2(4.,10.)+float2(.30,.21)*t);
+            objectColour+=soft((p.y-.1)*4.)*storm*float3(.111,.14,.177);
+            objectColour=BladeRelic(p,ray,pix,objectColour);
+            objectColour+=cinders(float2(p.x+.18*t,-p.y)+.09*tilt,t*2.54,14.)*float3(.70,.84,.94);
+        }
+        else if(folk==3)objectColour=StarlightRelic(p,ray,pix,c);
+        else objectColour=CrownRelic(p,ray,pix,c);
+        c=lerp(c,objectColour,image);
+    }
+    else if(artifact)
+    {
+        c=lerp(c,passWeather(p,t,ash,c),image);
         c+=image*float3(1.,.51,.13)*cinders(p-.07*tilt,t,12.)*(.87+ash);
         c=lerp(c,castRing(p,ray,pix,c),image);
         c+=image*(1.+ash)*float3(1.,.435,.06)*cinders(p+.22*tilt+.347,t*1.43,7.);
+    }
+    else if(folk==1)
+    {
+        float sap=soft((p.y+1.4-2.8*frac(t*.193)-.075*sin(p.x*13.))*5.1);
+        c+=gilt*float3(.48,.29,.055)*(sap+.24*ash);
+        c+=cinders(p+.2*tilt,t*.54,9.)*float3(.91,.65,.19);
     }
     return c;
 }
