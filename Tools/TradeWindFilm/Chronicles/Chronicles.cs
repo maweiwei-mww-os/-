@@ -23,7 +23,8 @@ namespace ShaderLabCourse.Showcase
 
         sealed class Chronicles
         {
-            const int FPS=30, Width=1920, Height=1080;
+            readonly bool steady=Option("-take","").StartsWith("steady");
+            readonly int FPS,Width,Height;
             static readonly int[] cues={0,9,18,24,30,36,45,54,60,66,72,78,87,96};
             static readonly int[] deck={1,5,6,3,7,2,4,8,9,11,12,10,1};
             static readonly float[] blends={.42f,.52f,.54f,.32f,.35f,.20f,.32f,.14f,.32f,.12f,.24f,.59f,0};
@@ -39,7 +40,13 @@ namespace ShaderLabCourse.Showcase
                 public float x,y,zoom,yaw,pitch,roll,heat,clock,phase;
                 public Vector4 touch;
             }
-            public Chronicles(TidalEye director){game=director;}
+            public Chronicles(TidalEye director)
+            {
+                game=director;
+                FPS=steady?60:30;
+                Width=steady?2560:1920;
+                Height=steady?1440:1080;
+            }
             static float S(float v,float a,float b)=>SmoothStep(0,1,(v-a)/(b-a));
             static float Pulse(float t,float a,float b,float c,float d)=>S(t,a,b)*(1-S(t,c,d));
 
@@ -144,6 +151,62 @@ namespace ShaderLabCourse.Showcase
                 }
                 return new Shot{card=id,zoom=z,x=x,y=y,yaw=yaw,pitch=pitch,roll=roll,heat=heat,
                     touch=new Vector4(px,py,hover,heat),clock=time+1.37f,phase=.18f*n};
+            }
+
+            // A centered turntable. The front gets five seconds and the
+            // reverse three. Angular velocity is continuous across both cuts.
+            const float Dwell=11,EdgeSpeed=79;
+            static float Turn(float t,float duration)
+            {
+                float w=2*t/duration-1;
+                float arc=180-Dwell*duration;
+                float power=(EdgeSpeed-Dwell)*duration/arc;
+                return .5f*(w*Dwell*duration+Sign(w)*arc*Pow(Abs(w),power));
+            }
+            float minMargin=1;
+            int SteadyFrame(float time)
+            {
+                // Begin and finish on the same ring. Exchange prints exactly
+                // edge-on. Only the background crossfades around the exchange.
+                float clock=time+2;
+                int n=FloorToInt(clock/8)%12;
+                float t=clock%8;
+                float yaw=t<5?Turn(t,5):180+Turn(t-5,3);
+                float pitch=3.7f*Sin(.93f*time)*Abs(Cos(yaw*Deg2Rad));
+                float heat=Pulse(t,1,2.65f,3.62f,4.88f)+Pulse(t,5.14f,6.23f,6.93f,7.87f);
+                if(n==0)heat*=S(time,0,1.84f);
+                float px=.247f*Sin(t*1.26f),py=.207f+.107f*Cos(t*1.64f);
+                int id=deck[n];
+                if(id==5){px=-.036f;py=.10f;}
+                if(id==10){px=.13f+.29f*Sin(1.52f*t);py=.27f;}
+                if(id==2 && t>5){px=-.07f;py=-.044f;}
+                if(id==4 && t>5){px=.106f;py=.23f;}
+                var hero=new Shot{card=id,x=0,y=0,zoom=.946f,yaw=yaw,pitch=pitch,
+                    clock=time+1.37f,heat=heat,touch=new Vector4(px,py,heat,heat)};
+                var rot=Quaternion.AngleAxis(pitch,Vector3.right)*Quaternion.AngleAxis(yaw,Vector3.up);
+                // Assert safety for both the master and the 3:4 portrait cut.
+                for(int k=0;k<8;k++)
+                {
+                    var v=rot*new Vector3((k&1)==0?-5f/7:5f/7,(k&2)==0?-1:1,(k&4)==0?-.0055f:.0055f);
+                    float scale=hero.zoom*4.4f/(2.4f*(4.4f-v.z));
+                    float margin=.5f-scale*Max(Abs(v.x)/.75f,Abs(v.y));
+                    minMargin=Min(margin,minMargin);
+                    if(margin<.02f)throw new System.Exception($"Clipped card {id} at {time} ({margin})");
+                }
+                Plate(hero,0);
+                float blend=0;
+                if(t<.64f || t>7.36f)
+                {
+                    bool early=t<.64f;
+                    hero.card=deck[(n+(early?11:1))%12];
+                    hero.touch=Vector4.zero;hero.heat=0;
+                    Plate(hero,1);
+                    blend=S(early?t:8-t,.64f,-.64f);
+                }
+                glass.SetVector("_Edit",new Vector4(time,blend,Pulse(time,0,.72f,95.08f,96),0));
+                glass.SetTexture("_Main",rolls[0]);
+                Draw(6,glass,4);
+                return 6;
             }
 
             void Draw(int target,Material m,int pass)
@@ -263,7 +326,7 @@ namespace ShaderLabCourse.Showcase
             }
             public void Record()
             {
-                bool proof=Option("-take","contact")=="contact";
+                bool proof=Option("-take","contact").EndsWith("contact");
                 var output=Path.GetFullPath("../../output/TradeWind/Chronicles");
                 var before=RenderTexture.active;
                 var frame=new Texture2D(Width,Height,TextureFormat.RGBA32,false);
@@ -271,7 +334,7 @@ namespace ShaderLabCourse.Showcase
                 System.Diagnostics.Process encoder=null;
                 try
                 {
-                    for(int k=0;k<3;k++)
+                    if(!steady)for(int k=0;k<3;k++)
                     {
                         string path="Assets/Resources/ChronicleTitle"+k+".png";
                         var label=AssetImporter.GetAtPath(path) as TextureImporter;
@@ -298,7 +361,7 @@ namespace ShaderLabCourse.Showcase
                     glass=new Material(GetPass("FilmGlass"));
                     for(int k=0;k<rolls.Length;k++)
                     {
-                        int step=k==7?4:1;
+                        int step=steady && k!=0 && k!=1 && k!=6 ? 64 : k==7?4:1;
                         rolls[k]=new RenderTexture(Width/step,Height/step,0,RenderTextureFormat.ARGB32,
                             k==7?RenderTextureReadWrite.Linear:RenderTextureReadWrite.Default);
                         rolls[k].wrapMode=TextureWrapMode.Clamp;
@@ -311,14 +374,16 @@ namespace ShaderLabCourse.Showcase
                     float[] contact={1.75f,3.25f,5.6f,8.42f,10.25f,12.91f,14.55f,16.88f,19.3f,22.64f,
                         25.15f,28.88f,30.67f,34.48f,37.7f,40.91f,42.55f,46.78f,49.46f,51.71f,55.72f,58.4f,
                         60.63f,63.72f,67.53f,71.57f,72.36f,75.55f,79.33f,82.3f,85.82f,87.85f,90.52f,92.8f,94.6f};
+                    if(steady)contact=new[]{1f,2.79f,4.5f,5.8f,6.05f,7f,8.63f,10.25f,12.5f,16.5f,20.5f,24.5f,28.5f,32.5f,36.5f,40.5f,44.5f,48.5f,52.5f,56.5f,60.5f,64.5f,68.5f,72.5f,76.5f,80.5f,84.5f,88.5f,92.5f,95f};
                     int count=proof?contact.Length:FPS*cues[cues.Length-1];
                     if(!proof)
                     {
                         encoder=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo{
                             FileName=Option("-encoder","ffmpeg"),WorkingDirectory=output,
-                            Arguments="-hide_banner -loglevel error -y -f rawvideo -pix_fmt rgba -s 1920x1080 -framerate 30 -i pipe:0 "+
+                            Arguments=$"-hide_banner -loglevel error -y -f rawvideo -pix_fmt rgba -s {Width}x{Height} -framerate {FPS} -i pipe:0 "+
                                       "-vf vflip,scale=in_range=pc:out_range=tv:out_color_matrix=bt709,format=yuv420p "+
-                                      "-color_primaries bt709 -color_trc bt709 -colorspace bt709 -threads 5 -c:v libx264 -preset veryfast -crf 14 -g 60 Picture.mp4",
+                                      "-color_primaries bt709 -color_trc bt709 -colorspace bt709 -threads 5 -c:v libx264 -preset veryfast "+
+                                      (steady?"-crf 16 -g 120 StarfoilPicture.mp4":"-crf 14 -g 60 Picture.mp4"),
                             UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,
                             WindowStyle=System.Diagnostics.ProcessWindowStyle.Hidden
                         });
@@ -326,7 +391,7 @@ namespace ShaderLabCourse.Showcase
                     for(int i=0;i<count;i++)
                     {
                         float t=proof?contact[i]:(float)i/FPS;
-                        int exposure=Expose(t);
+                        int exposure=steady?SteadyFrame(t):Expose(t);
                         RenderTexture.active=rolls[exposure];
                         frame.ReadPixels(new Rect(0,0,Width,Height),0,0,false);
                         RenderTexture.active=before;
@@ -339,6 +404,7 @@ namespace ShaderLabCourse.Showcase
                         if(i==0 || i%90==89 || i==count-1)
                             Debug.Log($"Chronicles: {i+1}/{count} source frames at {t:F2}s");
                     }
+                    if(steady)Debug.Log($"Chronicles: minimum frame margin {minMargin:P2}");
                     if(ShaderUtil.ShaderHasError(m.shader) || ShaderUtil.ShaderHasError(glass.shader))
                         throw new System.Exception("Film shader compilation failed");
                 }

@@ -1,5 +1,17 @@
 # 追风号 · 中土诸族
 
+## 固定镜头慢翻版
+
+本次交付使用 `-take steady`。横版 `Starfoil.mp4` 为 2560 × 1440，竖版 `Starfoil-Vertical.mp4` 为 1080 × 1440，两者均为 60 fps、96 秒。竖版从横版中间固定取 1080 列。没有推拉、标题或叠卡，卡面使用游戏中的星鲸流光。每帧都会计算卡片的八个外框角投影，任何一个越过两种画幅的安全边距都会停止录制。
+
+卡面正对相机时角速度约为每秒 11 度，纸边朝向相机时平滑过渡到每秒 79 度。每轮正面 5 秒，背面 3 秒。片头从戒指正面开始，绕完 12 张后回到同一张卡。切换时只有背景交叠。
+
+按下方重新录制命令准备项目，将 `$take` 设为 `'steady'`。无需执行标题和两条 Node 命令。Unity 退出后，执行 `& "$dir/Steady.ps1" -Encoder $ff` 即可生成两种画幅及 `Music-Credit.txt`。检查样帧可改为 `'steady-contact'`。
+
+音乐使用 Scott Buckley 的 [A Kind Of Hope](https://www.scottbuckley.com.au/library/a-kind-of-hope/)，根据 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 许可截取、淡入淡出并调整电平。录制前将作者页面的完整 MP3 存在 `tmp/LanternStudio/AKindOfHope.mp3`，音频文件不在版本库中。发布时将 `Music-Credit.txt` 的内容一并放进视频简介，参见[作者的使用说明](https://www.scottbuckley.com.au/library/using-this-music/)。
+
+## 原分镜版
+
 96 秒，1920 × 1080，30 fps。影片按 13 个段落展示 12 张卡，开场和结尾都用至尊魔戒。原声《烬与绿门》用 32 小节写成，每小节 3 秒。成片和单独音乐保存在 `output/TradeWind/Chronicles` 下。
 
 - `Chronicles.mp4` 包含 13 个章节、H.264 画面和 48 kHz AAC 立体声。封面取自片头第 5.7 秒。

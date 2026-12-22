@@ -152,5 +152,18 @@ Shader "Hidden/ChronicleGlass"
             }
             ENDHLSL
         }
+        Pass
+        {
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment steady
+            float4 steady(V i):SV_Target
+            {
+                float4 c=plate(_Main,i.uv);
+                if(_Edit.y>0.)c.rgb=lerp(c.rgb,plate(_Next,i.uv).rgb,_Edit.y*(1.-c.a));
+                return outputColour(c.rgb*_Edit.z);
+            }
+            ENDHLSL
+        }
     }
 }
