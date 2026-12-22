@@ -37,7 +37,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
         {
             Tri(a,b,c,color,wind); Tri(a,c,d,color,wind);
         }
-        public void Box(Vector3 center, Vector3 size, string color, float yaw=0)
+        public void Box(Vector3 center, Vector3 size, string color, float yaw=0, float tag=0)
         {
             var rot = Quaternion.Euler(0,yaw,0);
             var u=rot*Vector3.right*size.x*.5f;
@@ -48,12 +48,12 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 for(int j=-1;j<=1;j+=2)
                 {
                     Vector3 h=center+j*w;
-                    Quad(h-u-v,h+u-v,h+u+v,h-u+v,color);
+                    Quad(h-u-v,h+u-v,h+u+v,h-u+v,color,tag);
                 }
                 var t=u; u=v; v=w; w=t;
             }
         }
-        public void Rod(Vector3 a,Vector3 b,float radius,string color,int sides=6,float endRadius=-1)
+        public void Rod(Vector3 a,Vector3 b,float radius,string color,int sides=6,float endRadius=-1,float tag=0)
         {
             var d=(b-a).normalized;
             var u=Vector3.Cross(d,Mathf.Abs(d.y)>.9f ? Vector3.forward : Vector3.up).normalized;
@@ -64,9 +64,9 @@ namespace ShaderLabCourse.Showcase.TradeWind
             {
                 float f=2*Mathf.PI*i/sides;
                 var q=Mathf.Cos(f)*u+Mathf.Sin(f)*v;
-                Quad(a+radius*p,b+endRadius*p,b+endRadius*q,a+radius*q,color);
-                Tri(a,a+radius*p,a+radius*q,color);
-                if(endRadius>0) Tri(b,b+endRadius*p,b+endRadius*q,color);
+                Quad(a+radius*p,b+endRadius*p,b+endRadius*q,a+radius*q,color,tag);
+                Tri(a,a+radius*p,a+radius*q,color,tag);
+                if(endRadius>0) Tri(b,b+endRadius*p,b+endRadius*q,color,tag);
                 p=q;
             }
         }

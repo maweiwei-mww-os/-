@@ -17,6 +17,8 @@ namespace ShaderLabCourse.Showcase.TradeWind
         float distance,orbit,elevation;
         int cameraMode;
         bool uiDrag,followDoor;
+        public bool ViewingPort {get;private set;}
+        float portYaw,portPitch,portLens;
         V pointer;
         public bool paused,hideHud,chart;
         public bool CanTour => !chart && !paused && !journey.Active && !passage.InShot && journey.Curtain<=.12f;
@@ -50,12 +52,24 @@ namespace ShaderLabCourse.Showcase.TradeWind
 
         void SetView(int mode)
         {
+            ViewingPort=false;
             reef.Surface();
             cameraMode=mode;
             followDoor=mode==0;
             orbit=mode==0?25:0;
             elevation=mode==0?3.6f:mode==1?16:72;
             distance=mode==0?32.4f:mode==1?37:88;
+        }
+
+        // Look from the bow towards the town without moving the boat or
+        // editing its course. Any sailing input returns control to the helm.
+        public void LookAtPort(bool enable=true)
+        {
+            ViewingPort=enable;
+            if(!enable)return;
+            reef.Surface(true);
+            portLens=42;
+            portPitch=portYaw=0;
         }
 
         static bool Down(KeyCode primary,KeyCode alternate)
@@ -69,7 +83,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
             var action=TideAction.None;
             if(Input.GetMouseButtonDown(0) && journey.Curtain<=.12f)
                 action=journey.Active?TideOverlay.Hit(journey,voyage,false,false,false):
-                    TideOverlay.BayHit(paused,chart,hideHud || (reef.Engaged && !chart),journey.Log.Current,passage);
+                    TideOverlay.BayHit(paused,chart,hideHud || ((ViewingPort || reef.Engaged) && !chart),journey.Log.Current,passage);
             Step(dt,aspect,action);
         }
 
@@ -94,7 +108,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
             if(inJourney || journey.Active)
             {
                 reef.Surface(true);
-                chart=hideHud=false;
+                ViewingPort=chart=hideHud=false;
                 uiDrag=true;
                 panel.Respond(action,journey,false);
                 score?.Mix(journey,voyage,false,Time.unscaledDeltaTime,action);
@@ -111,6 +125,11 @@ namespace ShaderLabCourse.Showcase.TradeWind
             surf?.Mix(Time.unscaledDeltaTime,!paused && !chart && !score.Muted,
                 weather.Storm,weather.Rain,voyage.Speed+voyage.Torrent*5,weather.Flash,reef.Wet);
             if(chart || paused)return;
+            if(passage.InShot || Input.GetKeyDown(KeyCode.V) || Input.GetKeyDown(KeyCode.G))ViewingPort=false;
+            if(!passage.InShot && Input.GetKeyDown(KeyCode.O))
+            {
+                LookAtPort(!ViewingPort);
+            }
             if(passage.InShot)reef.Surface(true);
             if(!passage.InShot && Input.GetKeyDown(KeyCode.G))
             {
@@ -134,14 +153,20 @@ namespace ShaderLabCourse.Showcase.TradeWind
             {
                 var delta=(Input.mousePosition-pointer)/Max(1,Screen.height);
                 if(delta.sqrMagnitude>0)followDoor=false;
-                if(reef.Engaged)reef.Aim(delta,0);
+                if(ViewingPort)
+                {
+                    portYaw+=delta.x*84;
+                    portPitch=Clamp(portPitch+delta.y*62,-55,58);
+                }
+                else if(reef.Engaged)reef.Aim(delta,0);
                 else {
                     orbit-=155*delta.x;
                     elevation=Clamp(elevation-100*delta.y,-13,86);
                 }
                 pointer=Input.mousePosition;
             }
-            if(reef.Engaged)reef.Aim(V.zero,Input.mouseScrollDelta.y);
+            if(ViewingPort)portLens=Clamp(portLens*Exp(-.115f*Input.mouseScrollDelta.y),13,75);
+            else if(reef.Engaged)reef.Aim(V.zero,Input.mouseScrollDelta.y);
             else distance=Clamp(distance*Exp(-.096f*Input.mouseScrollDelta.y),13,113);
             int wheel=(Down(KeyCode.A,KeyCode.LeftArrow)?1:0)-(Down(KeyCode.D,KeyCode.RightArrow)?1:0);
             int trim=(Down(KeyCode.W,KeyCode.UpArrow)?1:0)-(Down(KeyCode.S,KeyCode.DownArrow)?1:0);
@@ -149,6 +174,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
             int wheelTap=(Tap(KeyCode.A,KeyCode.LeftArrow)?1:0)-(Tap(KeyCode.D,KeyCode.RightArrow)?1:0);
             if(reef.Following && (wheel!=0 || trim!=0 || Input.GetKeyDown(KeyCode.Space)))
                 reef.Surface();
+            if(trim!=0 || wheel!=0 || Input.GetKeyDown(KeyCode.Space))ViewingPort=false;
             if(!passage.InShot)voyage.Nudge(trimTap,wheelTap);
             if(action==TideAction.Ping || Input.GetKeyDown(KeyCode.E))
             {
@@ -206,6 +232,13 @@ namespace ShaderLabCourse.Showcase.TradeWind
             var start=voyage.Position;
             var heading=voyage.Forward;
             HelmView(new V(start.x,0,start.y),new V(heading.x,0,heading.y),aspect,out eye,out aim,out lens);
+            if(ViewingPort && !passage.InShot)
+            {
+                eye=new V(start.x+heading.x*6.9f,7.15f+.095f*Sin(1.7f*Clock),start.y+heading.y*6.9f);
+                aim=Quaternion.LookRotation(new V(-32,11.1f,50)-eye,V.up)*Quaternion.Euler(portPitch,portYaw,0);
+                lens=Clamp(portLens*Max(1,1.28f/aspect),13,95);
+                return;
+            }
             if(reef.Engaged && !passage.InShot)
             {
                 reef.Dive(voyage,aspect,passage.Active?passage.Wave:voyage.Rescue.Wave,ref eye,ref aim,ref lens);

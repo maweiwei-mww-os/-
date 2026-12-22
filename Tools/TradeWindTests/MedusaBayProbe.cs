@@ -7,13 +7,13 @@ namespace ShaderLabCourse.Showcase
 {
     public sealed partial class TidalEye
     {
-        public void PreviewBells(string dest,bool movie)
+        public void PreviewBells(string dest,bool movie,bool portViews=false)
         {
             session?.Dispose();
             session=new SailingSession(transform,false,false);
             atmosphere=new GallerySky();
             reef?.Dispose();reef=null;
-            int w=movie?1600:1440,h=w*9/16;
+            int w=portViews?1920:movie?1600:1440,h=w*9/16;
             var camera=new RenderTexture(w,h,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Linear);
             var image=new Texture2D(w,h,TextureFormat.RGB24,false,true);
             skyResolution=w;
@@ -65,6 +65,18 @@ namespace ShaderLabCourse.Showcase
                 boat.Weather.Select(1);
             }
             Frame("Bay");
+            if(portViews)
+            {
+                session.LookAtPort();
+                Frame("Harbor");
+                lighting=LightSetting.Sunset;
+                Frame("Sunset");
+                lighting=LightSetting.Night;
+                Frame("Lanterns");
+                lighting=LightSetting.Noon;
+                if((boat.Position-port).sqrMagnitude>.001f)throw new System.Exception("Port camera moved the ship");
+                session.LookAtPort(false);
+            }
             lens.Follow(port,true);
             for(int j=0;j<17;j++)Step();
             Frame("Bell");

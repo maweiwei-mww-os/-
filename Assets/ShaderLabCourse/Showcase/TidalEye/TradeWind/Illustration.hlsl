@@ -229,6 +229,7 @@ float harbourPulse(float3 p)
     float lag=_EventWave.z-distance(_EventWave.xy,p.xz);
     return _EventWave.w*smoothstep(-3.,4.,lag)*(1.-smoothstep(4.,39.,lag))*step(0.,_EventWave.z);
 }
+#include "HarborSurface.hlsl"
 float3 portGlass(float3 c,float3 p,float rim)
 {
     // A coloured upper pane reflects the sky, with an independently lit
@@ -402,7 +403,9 @@ float4 pigment(Stroke i):SV_Target
     c=lerp(c,moon,night);
     float rim=1-saturate(dot(n,normalize(_Eye-i.p)));
     c+=float3(.17,.113,.048)*smoothstep(.83,.89,rim)*lit;
-    if(_OnShore>.5 && _OnShore<2.5)c=citySurface(c,i,n,rim,depth);
+    if(_OnShore>.5 && _OnShore<1.5 && isHarborMaterial(i.kind))
+        c=harborFinish(i,n,key,lit,rim,depth);
+    else if(_OnShore>.5 && _OnShore<2.5)c=citySurface(c,i,n,rim,depth);
     c*=lerp(.78,1.,smoothstep(-.04,.41,i.p.y));
     c=weatheredPigment(c,i.p,n,rim,depth);
     if(abs(i.kind+1.5)<.01)
@@ -476,6 +479,8 @@ float4 glass(Stroke i):SV_Target
     clip(i.p.y+.13);
     if(_OnShore>3.5)return float4(starEnamel(i,normalize(i.n+1.e-6),distance(_Eye,i.p),.33),1.);
     float3 reflection=i.c;
+    if(_OnShore>.5 && _OnShore<1.5 && abs(i.kind+.17)<.002)
+        reflection=harborWindow(i.p,float2(dot(i.p.xz,float2(.967,1.071)),i.p.y),.33);
     if(abs(i.kind+1.25)<.01)reflection=portGlass(reflection,i.p,.27);
     if(abs(i.kind+1.5)<.01)reflection*=1.+.64*harbourPulse(i.p);
     if(_OnShore>.5 && _OnShore<2.5)reflection*=.89;

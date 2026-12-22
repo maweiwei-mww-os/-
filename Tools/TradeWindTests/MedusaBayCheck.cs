@@ -12,19 +12,20 @@ public static class MedusaBayCheck
         const string path="Assets/Showcase/TidalEye/TidalEye.unity";
         var args=Environment.GetCommandLineArgs();
         string mode=args[Array.IndexOf(args,"-bayMode")+1];
-        string dest=Path.GetFullPath("../../output/TradeWind/Medusa");
+        bool port=mode=="port" || mode=="portbuild";
+        string dest=Path.GetFullPath("../../output/TradeWind/"+(port?"Harbor":"Medusa"));
         Directory.CreateDirectory(dest);
         var scene=UnityEditor.SceneManagement.EditorSceneManager.OpenScene(path);
         var eye=UnityEngine.Object.FindObjectOfType<TidalEye>();
         GraphicsSettings.defaultRenderPipeline=eye.coursePipeline;
         QualitySettings.renderPipeline=eye.coursePipeline;
-        eye.PreviewBells(dest,mode=="film" || mode=="final");
+        eye.PreviewBells(dest,mode=="film" || mode=="final",port);
         foreach(var shader in new[]{eye.skyShader,eye.GetComponent<MeshRenderer>().sharedMaterial.shader}){
             foreach(var msg in ShaderUtil.GetShaderMessages(shader))
                 Debug.Log("MedusaBayCheck: "+msg.severity+" "+msg.file+" "+msg.line+" "+msg.message);
             if(ShaderUtil.ShaderHasError(shader))throw new Exception("Reef shader error");
         }
-        if(mode!="build" && mode!="final")return;
+        if(mode!="build" && mode!="final" && mode!="portbuild")return;
         PlayerSettings.companyName="TradeWind";PlayerSettings.productName="Trade Wind";
         PlayerSettings.runInBackground=false;
         PlayerSettings.defaultScreenWidth=1600;PlayerSettings.defaultScreenHeight=900;

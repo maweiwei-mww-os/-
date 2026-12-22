@@ -9,7 +9,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
         static readonly string[] BayKeys={"回车","W   S","A   D","空格","E","拖动","C   F","T   Y","P   H","K","F9","R"};
         static readonly string[] BayActions={"进入箱庭","扬帆与收帆","左右掌舵","借风冲刺","回声与平流","环绕取景","镜头与回正","光照与天气","暂停与隐藏","声音开关","观景或回船","回到码头"};
 
-        public void DrawBay(Voyage v,bool paused,bool chart,bool hidden,TideScore score,TideJourney journey,StarPassage route,bool diving=false,bool following=false)
+        public void DrawBay(Voyage v,bool paused,bool chart,bool hidden,TideScore score,TideJourney journey,StarPassage route,bool diving=false,bool following=false,bool port=false)
         {
             if(hidden && !paused)return;
             scale=TideOverlay.Scale;
@@ -30,6 +30,8 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 MedalButton(TideAction.Resume,"继 续   P",true);
             }
             else if(chart)BayMap(journey,route);
+            else if(port && !route.InShot)
+                Caption("拖动  环视     滚轮  远近     T  昼夜     H  隐藏     O  回船",height-48);
             else if(diving && !route.InShot)
             {
                 Caption(following ? "拖动  环绕水母     滚轮  远近     E  回声     T  昼夜     H  隐藏     V  回船":
@@ -160,7 +162,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 escort?"避开涡心，护送幼鲸进入灯塔旁的金色水域":
                 !r.Located?"按 E 寻找幼鲸    ·    M 海图":r.Won?"T  切换光照     Y  天气     H  隐藏界面":"跟着蓝光靠近幼鲸    ·    空格借风";
             if(route.Seeking)tip="A D 掌舵    S 收帆    V 下潜    E 引鲸    M 选章    F9 观景";
-            tip+="    J 夜航鲸歌    N 观云    B 逐日裂谷";
+            tip+="    O 望港    J 夜航鲸歌    N 观云    B 逐日裂谷";
             Text(width*.5f,height-25,tip,18,Cream);
             if(!route.Seeking && r.NoticeLeft>0)Caption(r.Notice,66,true);
         }

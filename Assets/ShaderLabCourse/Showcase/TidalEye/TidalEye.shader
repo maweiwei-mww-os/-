@@ -171,13 +171,14 @@ Shader "ShaderLabCourse/Showcase/Tidal Eye"
                 float edge=smoothstep(.015,.078,depth)*(.09+.91*proximity);
                 float contour=smoothstep(.225,.695,dark(strength.rgb))*proximity;
                 edge=max(edge,(.69-.54*water)*contour);
-                edge*=(1.-.98*_Dive.y)*(1.-.62*water);
+                float seaside=(1.-step(.5,_Hall.x))*(1.-step(.5,_Song.x))*(1.-smoothstep(85.,151.,distance(_Eye.xz,float2(-25.,49.))));
+                edge*=(1.-.98*_Dive.y)*(1.-.62*water)*(1.-.56*seaside*smoothstep(21.,65.,abs(m.a)));
                 if(_AboveDeck>.5)edge*=smoothstep(.04,.83,tex2Dlod(_CloudView,float4(uv,0,0)).a);
                 float3 key=lerp(float3(.044,.058,.155),float3(.23,.112,.167),_Wind.w*.48);
                 float tone=dark(c);
-                if(_Song.x<.5 && _Dive.y<.999)c=printScreen(c,key,xy,tone,(.22-.2*water)*(1.-_Dive.y));
+                if(_Song.x<.5 && _Dive.y<.999)c=lerp(c,printScreen(c,key,xy,tone,(.22-.2*water)*(1.-_Dive.y)),1.-.82*seaside);
                 c=lerp(c,lerp(key,c,.084),saturate(edge)*(_Song.x>.5?.24:.85));
-                c+=_Patina*((rnd(floor(xy))-.5)*.089+(tooth-.5)*.041)*(.5-.43*_Dive.y);
+                c+=_Patina*((rnd(floor(xy))-.5)*.089+(tooth-.5)*.041)*(.5-.43*_Dive.y)*(1.-.6*seaside);
                 float2 corner=uv-.5;
                 c*=1.02-.236*dot(corner,corner);
                 // Split the warmer sun from cool skylight without tinting specular whites.

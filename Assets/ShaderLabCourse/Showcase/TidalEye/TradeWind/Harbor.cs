@@ -1,16 +1,16 @@
 using UnityEngine;
 using static UnityEngine.Mathf;
+using static ShaderLabCourse.Showcase.TradeWind.HarborGrove;
 
 namespace ShaderLabCourse.Showcase.TradeWind
 {
     // All bearings are relative to the channel. The town faces the south quay (-Z).
     public static class Harbor
     {
-        const float Glass=-1.25f,Tiles=-1.1f,Foliage=-.8f;
+        const float Foliage=-.8f;
         const string Ink = "253649", Slate = "3F6270", Milk = "ECD2A5", Red = "CB4339",
-                     Gold = "FFBA49", Jade = "20847E", Tile = "AB4732", Clay = "9D4737",
+                     Gold = "FFBA49",
                      Oak = "885943", Wall = "A36651", Leaf = "28705A", Lime = "7C9A52";
-        static readonly string[] Stucco = { "D7A567", "D8B994", "C57052", "E3C19A", "60988C", "CB884F", "A7654E", "97766C" };
         static readonly string[] Stone = { "AC735D", "895657", "BC8055", "73505B", "C78D67" };
         static readonly string[] Shrub = { "548F4E", "77A644", "2B7255", "9AB542" };
 
@@ -18,13 +18,6 @@ namespace ShaderLabCourse.Showcase.TradeWind
         static Vector3 R(float angle) => P(Cos(angle), 0, Sin(angle));
         static void Block(InkMesh m, float x, float y, float z, float w, float h, float d, string c)
             => m.Box(P(x, y, z), P(w,h,d), c);
-        // Flat painted features keep the distant village readable without a mesh per window pane.
-        static void Paint(InkMesh m, float x, float y, float z, float w, float h, string c, float tag=0)
-        {
-            float l = x-w*.5f, r = x+w*.5f, b = y-h*.5f, t = y+h*.5f;
-            m.Quad(P(l,b,z), P(l,t,z), P(r,t,z), P(r,b,z), c,tag);
-        }
-
         public static void Build(InkMesh m)
         {
             Town(m);
@@ -78,25 +71,6 @@ namespace ShaderLabCourse.Showcase.TradeWind
             }
         }
 
-        static void Cypress(InkMesh m, float x, float y, float z, float h)
-        {
-            m.Rod(P(x,y-.45f,z),P(x,y+.6f*h,z),.043f*h,Oak,5);
-            m.Gem(P(x,y+.52f*h,z),P(.125f*h,.42f*h,.125f*h),Leaf,6);
-            m.Gem(P(x+.015f*h,y+.71f*h,z),P(.10f*h,.32f*h,.10f*h),"46874B",5);
-        }
-
-        static void Pine(InkMesh m, float x, float y, float z, float h)
-        {
-            var p = P(x,y,z);
-            m.Rod(p - Vector3.up*.5f, p + P(-.14f,.87f,0)*h, h*.047f, Oak, 6, h*.018f);
-            for (int k=0;k<4;k++)
-            {
-                var tip=p+P(-.1f+.38f*Cos(k*2), .78f+.15f*Sin(k*2.2f), .27f*Sin(k*2))*h;
-                m.Rod(p+P(-.065f,.43f,0)*h, tip, h*.022f, Oak, 5);
-                Crown(m,tip, P(.43f,.23f,.34f)*h, Shrub[k]);
-            }
-        }
-
         // Wind-shaped crowns, with a darker underside and a few larger, sunlit leaf masses.
         static void Crown(InkMesh m,Vector3 p,Vector3 size,string pigment,int n=7)
         {
@@ -117,216 +91,31 @@ namespace ShaderLabCourse.Showcase.TradeWind
             }
         }
 
-        // Face the bay, the alley or the uphill street with the same layered shutter pattern.
-        static void Window(InkMesh m,Vector3 foot,Vector3 n,float half,string paint,int id,bool close)
-        {
-            Vector3 u=Vector3.Cross(n,Vector3.up);
-            Vector3 At(float a,float b,float depth)=>foot+u*a+Vector3.up*b+n*depth;
-            void Panel(float left,float bottom,float right,float top,float depth,string c,float tag=0)
-                =>m.Quad(At(left,bottom,depth),At(left,top,depth),At(right,top,depth),At(right,bottom,depth),c,tag);
-            Panel(-half-.13f,-.86f,half+.13f,.93f,.028f,"DAB78A");
-            Panel(-half,-.82f,half,.78f,.054f,"2B4A59",Glass);
-            Panel(-half,.2f,half,.27f,.068f,Milk);
-            Panel(-.043f,-.8f,.043f,.78f,.077f,"C29872");
-            if(id%5!=0)
-            {
-                float left=id%7==1?-.36f:.04f;
-                Panel(-half-.41f,-.82f,-half-left,.82f,.095f,paint);
-                Panel(half+.04f,-.82f,half+.43f,.82f,.095f,paint);
-            }
-            else Panel(-half,-.82f,0,.82f,.095f,paint);
-            float span=half*2+.42f;
-            if(!close){Panel(-span/2,-1,span/2,-.8f,.09f,Milk);return;}
-            float yaw=Abs(n.x)>.5f?90:0;
-            m.Box(At(0,-.9f,.14f),P(span,.18f,.44f),Milk,yaw);
-            if(id%4==0 || id%5==1)
-            {
-                var leaf=At(.1f,-.68f,.34f);
-                m.Box(At(0,-.74f,.29f),P(span-.23f,.24f,.31f),Clay,yaw);
-                Crown(m,leaf,P(.72f,.32f,.72f),Leaf,5);
-                m.Gem(At(-.21f,-.48f,.67f),P(.28f,.22f,.28f),id%3==2?"EA8464":"B72E55",5);
-            }
-        }
-
-        static void Gallery(InkMesh m,float x,float y,float z,float w)
-        {
-            Block(m,x,y,z-.58f,w,.19f,1.19f,"AB684B");
-            Block(m,x,y+.12f,z-.61f,w+.12f,.085f,1.25f,"EDC592");
-            Block(m,x,y+1.08f,z-1.15f,w,.09f,.11f,Ink);
-            Block(m,x,y+.46f,z-1.15f,w,.065f,.08f,Ink);
-            int posts=FloorToInt(w/.46f);
-            for(int k=0;k<=posts;k++)
-            {
-                float u=x+w*(k/(float)posts-.5f);
-                Block(m,u,y+.62f,z-1.15f,.066f,.94f,.066f,Ink);
-                if(k==0 || k==posts || k==posts/2)
-                {
-                    m.Rod(P(u,y-.78f,z),P(u,y-.08f,z-1.13f),.09f,Oak,4);
-                    Block(m,u,y+1.08f,z-.58f,.11f,.09f,1.16f,Ink);
-                }
-            }
-        }
-
-        // Rooflines alternate between ridge tiles, a hip with dormer and a working terrace.
-        static void Roof(InkMesh m,float x,float y,float z,float w,float d,int id,string c,string tile)
-        {
-            float l=x-w*.5f-.32f,r=x+w*.5f+.32f,span=d*.5f+.42f;
-            Block(m,x,y-.19f,z,w+.32f,.39f,d+.35f,"865045");
-            Block(m,x,y,z,w+.72f,.16f,d+.88f,Clay);
-            if(id%6==2)
-            {
-                Block(m,x,y+.11f,z,w+.54f,.13f,d+.68f,"C3815A");
-                for(int side=-1;side<=1;side+=2)
-                {
-                    Block(m,x,y+.59f,z+side*d*.5f,w+.32f,.95f,.3f,c);
-                    Block(m,x+side*w*.5f,y+.59f,z,.32f,.95f,d,c);
-                    Block(m,x,y+1.06f,z+side*d*.5f,w+.54f,.13f,.47f,Milk);
-                    foreach(float u in new[]{x-2.7f,x+1.56f})
-                        Block(m,u,y+1.67f,z+side*1.45f,.13f,3.13f,.14f,Oak);
-                }
-                for(int j=0;j<7;j++)
-                {
-                    float u=x-2.97f+j*.69f;
-                    m.Face(P(u,y+2.97f,z-1.88f),P(u+.7f,y+2.97f,z-1.88f),P(u,y+3.36f,z+1.8f),j%2==1?Jade:Milk,.47f,.47f,0);
-                    m.Face(P(u+.7f,y+2.97f,z-1.88f),P(u+.7f,y+3.36f,z+1.8f),P(u,y+3.36f,z+1.8f),j%2==1?Jade:Milk,.47f,0,0);
-                }
-                Crown(m,P(x+2.2f,y+1.29f,z-.8f),P(1.64f,1.26f,1.36f),Leaf);
-                return;
-            }
-            float inset=id%3==0?Min(2.08f,w*.29f):0;
-            float ridge=y+1.48f+.49f*Cos(id*7.6f);
-            for(int side=-1;side<=1;side+=2)
-            {
-                float u=side<0?l:r;
-                float e=z+span*side;
-                m.Tri(P(u,y,z-span),P(u-inset*side,ridge,z),P(u,y,z+span),inset>0?tile:c,inset>0?Tiles:0);
-                m.Quad(P(l,y,e),P(l+inset,ridge,z),P(r-inset,ridge,z),P(r,y,e),tile,Tiles);
-                Block(m,x,y-.21f,e,w+.75f,.13f,.15f,Ink);
-            }
-            Block(m,x,ridge,z,w+.84f-2*inset,.19f,.27f,"CB724A");
-            if(id%4!=0)
-            {
-                Block(m,l+1.95f,ridge+.24f,z+.64f,.76f,2.09f,.81f,"D4A884");
-                Block(m,l+1.95f,ridge+1.17f,z+.64f,.92f,.24f,.99f,Clay);
-                Block(m,l+1.95f,ridge+1.38f,z+.64f,.58f,.24f,.65f,Ink);
-            }
-            if(id%3==1 || id==0)
-            {
-                float u=x+.85f,v=z-1.8f;
-                Block(m,u,ridge-.19f,v,1.94f,1.35f,1.61f,c);
-                Paint(m,u,ridge-.15f,v-.834f,1.2f,.86f,Ink,Glass);
-                m.Tri(P(u-1.02f,ridge+.45f,v-.82f),P(u+1.02f,ridge+.45f,v-.82f),P(u,ridge+1.32f,v-.82f),c);
-                for(int side=-1;side<=1;side+=2)
-                    m.Quad(P(u,ridge+1.35f,v-1),P(u+side*1.23f,ridge+.32f,v-1),P(u+side*1.23f,ridge+.32f,v+1.3f),P(u,ridge+1.35f,v+1.3f),"366D6A",Tiles);
-            }
-        }
-
-        static void House(InkMesh m,float x,float y,float z,float w,float d,int floors,int id,bool shop=false)
-        {
-            float h=floors*2.85f+.48f, top=y+h, f=z-d*.5f, l=x-w*.5f, r=x+w*.5f;
-            string c=Stucco[id%Stucco.Length];
-            string roof=id%5==2?"754550":id%5==1?"CB6844":id%6==4?"417771":Tile;
-            string paint=id%3==0?"2E646B":id%3==1?"39485C":"24786C";
-            Block(m,x,y+h*.5f-.2f,z,w,h+.4f,d,c);
-            Block(m,x,y+.33f,z,w+.19f,.86f,d+.13f,"84605B");
-            if(floors>2)Block(m,x,y+3.02f,z,w+.24f,.17f,d+.33f,Milk);
-            Roof(m,x,top,z,w,d,id,c,roof);
-            for(int i=0;i<floors;i++)
-            {
-                float h0=y+1.75f+i*2.85f;
-                for(int side=-1;side<=1;side+=2)
-                {
-                    var n=Vector3.right*side;
-                    Window(m,P(side<0?l:r,h0,z-1.29f),n,.48f,paint,id+i,false);
-                    Window(m,P(side<0?l:r,h0,z+1.22f),n,.48f,paint,id+i+1,false);
-                    Window(m,P(x+side*w*.23f,h0,z+d*.5f),Vector3.forward,.54f,paint,id+i+1,false);
-                }
-            }
-            if(floors>=2 && (shop || id%3==1))
-                Gallery(m,x,y+3.43f,f-.26f,w*.81f);
-            int columns = Max(2,FloorToInt(w/2.48f));
-            for (int i=0;i<floors;i++)
-            for (int j=0;j<columns;j++)
-            {
-                float u=l+w*(j+.5f)/columns, v=y+1.71f+i*2.85f;
-                if (i==0 && (shop || j==0))
-                {
-                    Paint(m,u,y+1.23f,f-.03f,1.52f,2.43f,Ink,Glass);
-                    Paint(m,u,y+1.05f,f-.055f,1.23f,2.04f,paint);
-                    Paint(m,u,y+1.31f,f-.085f,.90f,.91f,"3A6574",Glass);
-                    continue;
-                }
-                Window(m,P(u,v,f),Vector3.back,.55f,paint,id+i+j,true);
-            }
-            if (!shop) return;
-            int strips=Max(7,RoundToInt(w/.77f) | 1);
-            for(int j=0;j<strips;j++)
-            {
-                string color=j%2==1?Milk:(id%2==1?Red:Jade);
-                float u=l+j*w/strips,t=u+w/strips;
-                m.Quad(P(u,y+3,f-.04f),P(t,y+3,f-.04f),P(t,y+2.35f,f-1.51f),P(u,y+2.35f,f-1.51f),color);
-                Paint(m,(u+t)*.5f,y+2.17f,f-1.51f,t-u,.36f,color);
-            }
-        }
-
-        static void Campanile(InkMesh m)
-        {
-            const float x=-33, z=59;
-            Block(m,x,16,z,5.7f,20,5.7f,"D3A265");
-            for(int i=0;i<4;i++)
-            {
-                float a=i*PI*.5f;
-                var radial=R(a); var tangent=R(a+PI*.5f);
-                for(int j=-1; j<=1; j+=2)
-                {
-                    if (j==1) m.Box(P(x,16,z)+(radial+tangent)*2.72f,P(.44f,20,.44f),Milk);
-                    m.Box(P(x,23.85f,z)+radial*2.85f+tangent*j*1.09f,P(1.26f,2.76f,.15f),Ink,90-i*90);
-                }
-                var face=P(x,19,z)+radial*2.85f;
-                m.Rod(face,face+radial*.17f,1.78f,Clay,16);
-                m.Rod(face+radial*.17f,face+radial*.22f,1.52f,Milk,16);
-                face+=radial*.28f;
-                for(int k=0;k<12;k++)
-                {
-                    float angle=k*PI/6;
-                    Vector3 tick=tangent*Cos(angle)+Vector3.up*Sin(angle);
-                    m.Rod(face+tick*(k%3==0?1.09f:1.24f),face+tick*1.39f,.055f,Ink,4);
-                }
-                m.Rod(face,face+Vector3.up*1.26f,.088f,Ink,5);
-                m.Rod(face,face+Vector3.down*.52f+tangent*.86f,.1f,Ink,5);
-            }
-            Block(m,x,21.52f,z,6.16f,.44f,6.16f,Milk);
-            Block(m,x,26,z,6.54f,.57f,6.54f,Clay);
-            Block(m,x,26.42f,z,6.28f,.31f,6.28f,Milk);
-            m.Gem(P(x,26.69f,z),P(3.07f,3.8f,3.07f),Jade,10);
-            m.Rod(P(x,29,z),P(x,32,z),.14f,Gold,5);
-            m.Gem(P(x,31.58f,z),P(.48f,.48f,.48f),Gold,6);
-        }
-
         static void Town(InkMesh m)
         {
-            Bluff(m,-26,67,49,25,5.8f,10,21);
-            Bluff(m,-26,75,31,15,11.4f,17);
-            Bluff(m,-66,68,17,18,9.8f,114);
+            // Keep even the widest strata behind the lower street (z=51.5).
+            Bluff(m,-26,72,49,16,5.8f,10,21);
+            Bluff(m,-26,78,31,10,11.4f,17);
+            Bluff(m,-66,70,17,14,9.8f,114);
             // Retaining walls support corner houses wherever the cliff recedes.
-            Block(m,-23,2.25f,58,84,6.72f,13,Wall);
-            Block(m,-23,5.65f,58,84.4f,.26f,13.4f,"E2BA85");
+            m.Box(P(-23,2.25f,58),P(84,6.72f,13),"C18A66",0,-.11f);
+            m.Box(P(-23,5.65f,58),P(84.4f,.26f,13.4f),"E2BA85",0,-.11f);
             Block(m,-26,7.98f,73,54,6.78f,12,Wall);
-            int[] upper={3,1,2,4,3,2}, middle={2,4,3,0,1,2,4,2,3}, quay={2,3,1,0,2,2,1,3};
+            int[] upper={2,3,1,4,2,2}, middle={2,4,2,0,1,3,4,2,3}, quay={2,3,2,0,2,3,1,2};
             for(int i=0;i<6;i++)
             {
                 float x=-48+i*8.73f;
-                House(m,x,11.4f,73+Cos(i*7.2f)*1.72f,7.49f+.79f*Sin(i),8,upper[i],5+i);
+                HarborHouses.Build(m,x,11.4f,73+Cos(i*7.2f)*1.72f,7.49f+.79f*Sin(i),8,upper[i],5+i);
                 Cypress(m,x+4.1f,11.1f,68,7+i%3*2);
             }
             for(int i=0;i<9;i++)
             {
                 float x=-60+i*9.25f;
-                if (i!=3) House(m,x,5.8f,58.32f+1.92f*Sin(i*2.84f),8.1f+.88f*Cos(i*1.56f),7.5f,middle[i],13+i);
-                Cypress(m,x-3.85f,5.65f,52+i%3,6+i%4*1.64f);
+                if (i!=3) HarborHouses.Build(m,x,5.8f,58.32f+1.92f*Sin(i*2.84f),8.1f+.88f*Cos(i*1.56f),7.5f,middle[i],13+i);
+                if(i!=3 && i!=4)Cypress(m,x-3.85f,5.65f,52+i%3,6+i%4*1.64f);
             }
-            Campanile(m);
-            Block(m,-24,.24f,46,73,3.62f,16,Wall);
+            HarborClock.Build(m);
+            m.Box(P(-24,.24f,46),P(73,3.62f,16),"BB8861",0,-.11f);
             Block(m,-24,1.84f,46,73.4f,.48f,16.56f,Milk);
             Block(m,-24,.04f,37.88f,73,.55f,.32f,"765260");
             for(int i=0;i<8;i++)
@@ -334,11 +123,24 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 float x=-55+i*8.9f;
                 if(i==3)
                 {
-                    for(int j=0;j<15;j++) Block(m,x,2.12f+.257f*j,41+j*.67f,6,.36f,.75f,Milk);
+                    for(int j=0;j<15;j++)
+                        m.Box(P(x,2.02f+.247f*j,41+j*.70f),P(5.95f,.36f,.75f),"E0BD91",0,-.11f);
+                    for(int side=-1;side<=1;side+=2)
+                    {
+                        for(int j=0;j<5;j++)
+                            Block(m,x+3*side,2.3f+.741f*j,41.7f+j*2.1f,.53f,1.11f,2.1f,"CD9864");
+                        Vine(m,P(x+3*side,3.1f,40.6f),1.14f,.95f,i+side);
+                        Vine(m,P(x+3*side,5.57f,48.9f),1.71f,1.32f,i+side+3);
+                        Cypress(m,x+side*3.27f,5.75f,52.2f,side>0?6.4f:8.12f);
+                        var post=P(x+side*2.79f,3.01f,40.67f);
+                        m.Rod(post,post+Vector3.up*1.26f,.066f,Ink,6);
+                        m.Rod(post+Vector3.up*1.24f,post+Vector3.up*1.71f,.191f,"FFCB7A",6,.266f,-1.5f);
+                        m.Rod(post+Vector3.up*1.71f,post+Vector3.up*2.01f,.327f,Slate,6,.041f,-.13f);
+                    }
                     continue;
                 }
-                House(m,x,2.08f,45.77f+.66f*Cos(i*4.64f),7.89f+.72f*Sin(i*1.8f),7,quay[i],i,i%3!=1);
-                Pine(m,x+3.68f,2.1f,40.05f,3.85f+i%3*.73f);
+                HarborHouses.Build(m,x,2.08f,45.77f+.66f*Cos(i*4.64f),7.89f+.72f*Sin(i*1.8f),7,quay[i],i,i%3!=1);
+                if(i==1 || i==4 || i==6) Pine(m,x+3.91f,2.1f,40.74f,5.38f+.72f*Cos(i));
             }
             for(int i=0;i<17;i++)
             {
@@ -381,7 +183,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
             Bluff(m,45,52,18,16,11.5f,100,17);
             Bluff(m,57,51,11,13,8,102);
             Bluff(m,32,50,10,11,6.3f,118);
-            House(m,39,11.5f,49,8.4f,6.6f,1,1);
+            HarborHouses.Build(m,39,11.5f,49,8.4f,6.6f,1,1);
             Pine(m,34,11.35f,51,5.6f);
             Pine(m,59,8,50,5.2f);
             Cypress(m,54,11.4f,51,6.5f);

@@ -35,6 +35,7 @@ namespace ShaderLabCourse.Showcase
         internal void ChangeCoast()
         {
             session.reef.Surface(true);
+            session.LookAtPort(false);
             OnLand=!OnLand;
             SetPortrait(false);
             if(!OnLand)
@@ -59,7 +60,7 @@ namespace ShaderLabCourse.Showcase
                 crossed=true;
                 ChangeCoast();Run.Reset();sunrise=1;
             }
-            else if(OnLand && (Input.GetKeyDown(KeyCode.V) || Input.GetKeyDown(KeyCode.G)) && session.CanTour)EnterReef();
+            else if(OnLand && (Input.GetKeyDown(KeyCode.V) || Input.GetKeyDown(KeyCode.G) || Input.GetKeyDown(KeyCode.O)) && session.CanTour)EnterReef();
             else if(Input.GetKeyDown(KeyCode.B) && (OnLand || session.CanTour))ChangeCoast();
             if(!OnLand)return false;
             sunrise=MoveTowards(sunrise,0,dt*1.4f);

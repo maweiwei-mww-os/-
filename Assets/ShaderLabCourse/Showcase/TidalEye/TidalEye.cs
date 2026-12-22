@@ -29,7 +29,7 @@ namespace ShaderLabCourse.Showcase
         Material sky;
         Mesh quad;
         RenderTexture page,reflection,shadows,veil,scratch;
-        RenderTexture waterColour;
+        RenderTexture waterColour,harborShade;
         ReefWorld reef;
         MaterialPropertyBlock uniforms,pass,filter;
         MeshRenderer canvas;
@@ -63,6 +63,11 @@ namespace ShaderLabCourse.Showcase
             session.voyage.Weather.Select(lastWeather);
             var args=System.Environment.GetCommandLineArgs();
             if(System.Array.IndexOf(args,"-whalesong")>=0)ToggleSong();
+            else if(System.Array.IndexOf(args,"-harbor")>=0)
+            {
+                EnterReef();
+                session.LookAtPort();
+            }
             else if(System.Array.IndexOf(args,"-medusa")>=0)
             {
                 EnterReef();
@@ -107,7 +112,7 @@ namespace ShaderLabCourse.Showcase
             var puzzle=session.journey;
             if(puzzle.Active)session.panel.Draw(session.voyage,false,false,false,puzzle,session.score);
             else if(puzzle.Curtain<=.12f)
-                session.panel.DrawBay(session.voyage,session.paused,session.chart,session.hideHud,session.score,puzzle,session.passage,session.reef.Engaged,session.reef.Following);
+                session.panel.DrawBay(session.voyage,session.paused,session.chart,session.hideHud,session.score,puzzle,session.passage,session.reef.Engaged,session.reef.Following,session.ViewingPort);
         }
 
         internal void SwitchCamera()
@@ -308,6 +313,27 @@ namespace ShaderLabCourse.Showcase
             pass.SetMatrix("_Film",vp);pass.SetMatrix("_LightFilm",lightVP);
             cmd.Clear();
             bool inClouds=!inside && PaintClouds(w,h,eye,t,atmosphere.Squall.x,false);
+            if(!inside)
+            {
+                // Static visibility of the bright southern sky over the bay.
+                // Cache this map for both the helm and the port observation view.
+                var direction=new V(-.68f,1.12f,-.81f).normalized;
+                var harborVP=MakeVP(Matrix4x4.Ortho(-58,58,-46,46,.1f,205),
+                    new V(-24,10,54)+direction*102,Quaternion.LookRotation(-direction));
+                if(!harborShade || !harborShade.IsCreated())
+                {
+                    Target(ref harborShade,1536,1280,RenderTextureFormat.RFloat,"harbor skylight");
+                    cmd.SetRenderTarget(harborShade);
+                    cmd.ClearRenderTarget(true,true,SystemInfo.usesReversedZBuffer?Color.black:Color.white);
+                    pass.SetMatrix("_LightFilm",harborVP);
+                    pass.SetFloat("_OnShore",1);
+                    cmd.DrawMesh(world.HarborMesh,id,sky,0,0,pass);
+                    pass.SetMatrix("_LightFilm",lightVP);
+                    pass.SetFloat("_OnShore",0);
+                }
+                pass.SetMatrix("_HarborFilm",harborVP);
+                pass.SetTexture("_HarborShade",harborShade);
+            }
             void Stamp(Mesh mesh,Matrix4x4 pose,int index)=>cmd.DrawMesh(mesh,pose,sky,0,index,pass);
             void Solids(int index)
             {
@@ -404,7 +430,7 @@ namespace ShaderLabCourse.Showcase
             if(weaving && crossing.Released && !crossed)
                 uniforms.SetFloat("_DawnFade",SmoothStep(0,1,(crossing.Finale-8.34f)/.66f));
             bool cinematic=weaving && (crossing.InShot || crossing.TimeHere<3.3f) && !session.chart && !session.paused;
-            bool meter=atSea && !session.hideHud && !journey.Active && !cinematic && (!session.reef.Engaged || session.chart);
+            bool meter=atSea && !session.hideHud && !journey.Active && !cinematic && ((!session.reef.Engaged && !session.ViewingPort) || session.chart);
             uniforms.SetFloat("_Iris",journey?.Curtain??0);
             uniforms.SetFloat("_Bars",inside?stage.Camera.Bars:cinematic?crossing.Letterbox:0);
             uniforms.SetVector("_Vessel",world.Vessel);
@@ -440,6 +466,7 @@ namespace ShaderLabCourse.Showcase
             ReleaseClouds();
             song?.Dispose();song=null;watch=Watch.None;
             Free(waterColour);waterColour=null;
+            Free(harborShade);harborShade=null;
             cmd?.Release();cmd=null;
             Free(sky);Free(noise);Free(page);Free(reflection);Free(shadows);Free(veil);Free(scratch);
             page=reflection=shadows=veil=scratch=null;sky=null;noise=null;

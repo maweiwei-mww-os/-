@@ -22,6 +22,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
         public readonly List<Item> Items=new List<Item>(80);
         readonly List<Mesh> owned=new List<Mesh>();
         readonly Mesh harbor, isles, gardens, palace, windmill, ship, quay, petals;
+        internal Mesh HarborMesh=>harbor;
         public readonly Mesh Sea, Spray;
         public Matrix4x4 Wash;
         public Vector4 Vessel,Wind,Power;
