@@ -16,20 +16,22 @@ public static class MedusaBayCheck
         bool scope=mode=="scope" || mode=="scopebuild" || lod;
         bool profile=mode=="coast" || mode=="coastbuild" || scope;
         bool port=mode=="port" || mode=="portbuild" || profile;
-        string folder=lod?"Detail":scope?"Scope":profile?"Coast":port?"Harbor":"Medusa";
+        bool quiet=mode=="quiet" || mode=="quietbuild";
+        string folder=quiet?"Quiet":lod?"Detail":scope?"Scope":profile?"Coast":port?"Harbor":"Medusa";
         string dest=Path.GetFullPath("../../output/TradeWind/"+folder);
         Directory.CreateDirectory(dest);
         var scene=UnityEditor.SceneManagement.EditorSceneManager.OpenScene(path);
         var eye=UnityEngine.Object.FindObjectOfType<TidalEye>();
         GraphicsSettings.defaultRenderPipeline=eye.coursePipeline;
         QualitySettings.renderPipeline=eye.coursePipeline;
-        eye.PreviewBells(dest,mode=="film" || mode=="final",port,profile);
+        if(quiet)eye.CheckMusic();
+        else eye.PreviewBells(dest,mode=="film" || mode=="final",port,profile);
         foreach(var shader in new[]{eye.skyShader,eye.GetComponent<MeshRenderer>().sharedMaterial.shader}){
             foreach(var msg in ShaderUtil.GetShaderMessages(shader))
                 Debug.Log("MedusaBayCheck: "+msg.severity+" "+msg.file+" "+msg.line+" "+msg.message);
             if(ShaderUtil.ShaderHasError(shader))throw new Exception("Reef shader error");
         }
-        if(mode!="build" && mode!="final" && mode!="portbuild" && mode!="coastbuild" && mode!="scopebuild" && mode!="lodbuild")return;
+        if(mode!="build" && mode!="final" && mode!="portbuild" && mode!="coastbuild" && mode!="scopebuild" && mode!="lodbuild" && mode!="quietbuild")return;
         PlayerSettings.companyName="TradeWind";PlayerSettings.productName="Trade Wind";
         PlayerSettings.runInBackground=false;
         PlayerSettings.defaultScreenWidth=1600;PlayerSettings.defaultScreenHeight=900;

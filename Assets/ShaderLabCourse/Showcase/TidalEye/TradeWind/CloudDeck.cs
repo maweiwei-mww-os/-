@@ -56,6 +56,7 @@ namespace ShaderLabCourse.Showcase
                 clock=0;cloudView=0;
                 if(WatchingSong)
                 {
+                    session.score?.StopMusic();
                     song=new NightPassage(transform,Application.isPlaying && !PreviewRun);
                     song.Frame(flight,clock);
                 }

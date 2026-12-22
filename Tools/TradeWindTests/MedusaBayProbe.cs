@@ -7,6 +7,44 @@ namespace ShaderLabCourse.Showcase
 {
     public sealed partial class TidalEye
     {
+        public void CheckMusic()
+        {
+            float volume=AudioListener.volume;
+            var holder=new GameObject("Quiet startup check");
+            AudioListener.volume=0;
+            try
+            {
+                using(var score=new TideScore(holder.transform))
+                using(var whale=new WhaleSong(holder.transform))
+                {
+                    var idle=holder.GetComponentsInChildren<AudioSource>();
+                    if(idle.Length!=2 || score.Playing)throw new System.Exception("Unexpected score on startup");
+                    foreach(var source in idle)
+                        if(source.isPlaying || source.loop || source.playOnAwake)
+                            throw new System.Exception("Automatic audio playback");
+                    score.ToggleMusic();
+                    int stems=0;
+                    foreach(var source in holder.GetComponentsInChildren<AudioSource>())
+                    {
+                        if(source.loop || source.playOnAwake)throw new System.Exception("Looping track");
+                        if(source.clip)stems++;
+                    }
+                    if(stems!=3 || !score.Playing)throw new System.Exception("Music was not scheduled");
+                    score.ToggleMusic();
+                    if(score.Playing || score.Muted)throw new System.Exception("Music stop affected other audio");
+                    var voyage=new Voyage(false);
+                    score.Mix(null,voyage,false,.02f,TideAction.Sound);
+                    score.Mix(null,voyage,false,.02f,TideAction.Sound);
+                    if(score.Playing || score.Muted)throw new System.Exception("Unmute restarted music");
+                    if(!whale.Toggle(0))throw new System.Exception("Whale music could not start");
+                    whale.Tick(21,.1f,false);
+                    if(!whale.Toggle(22))throw new System.Exception("Whale music still armed past end");
+                    Debug.Log("QuietAudio passed: silent startup, 3 non-looping stems, stop, unmute, whale expiry.");
+                }
+            }
+            finally{Object.DestroyImmediate(holder);AudioListener.volume=volume;}
+        }
+
         public void PreviewBells(string dest,bool movie,bool portViews=false,bool profile=false)
         {
             session?.Dispose();

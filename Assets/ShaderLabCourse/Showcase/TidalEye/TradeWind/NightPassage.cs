@@ -24,7 +24,8 @@ namespace ShaderLabCourse.Showcase.TradeWind
         {
             if(audio)voice=new WhaleSong(parent);
         }
-        public void Sound(float time,float volume,bool paused)=>voice?.Tick(time,volume,paused);
+        public bool ToggleMusic(float time)=>voice!=null && voice.Toggle(time);
+        public void Sound(float time,float volume,bool paused)=>voice?.Tick(time,volume*.25f,paused);
         static float Fade(float a,float b,float t)=>SmoothStep(0,1,InverseLerp(a,b,t));
         static V Course(float t)
         {

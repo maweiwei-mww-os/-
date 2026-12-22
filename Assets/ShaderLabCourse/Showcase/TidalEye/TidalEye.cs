@@ -110,6 +110,8 @@ namespace ShaderLabCourse.Showcase
         void OnGUI()
         {
             if(!Application.IsPlaying(gameObject) || session==null)return;
+            if(touring && Event.current.type==EventType.Repaint && session.score.Notice>0)
+                session.panel.TourAudioNotice(session.score.Message);
             if(views.Inspect && !OnLand && watch==Watch.None && (touring || session.CanTour))
             {
                 if(touring)flight.PointerEvent(Event.current);
@@ -239,6 +241,11 @@ namespace ShaderLabCourse.Showcase
             if(!Application.IsPlaying(gameObject)){RenderAt(stillTime,view.aspect);return;}
             float dt=Min(.1f,Time.captureDeltaTime>0?Time.captureDeltaTime:Time.unscaledDeltaTime);
             session.score.Volume=music;
+            if(Input.GetKeyDown(KeyCode.I))
+            {
+                if(!WatchingSong || session.score.Muted)session.score.ToggleMusic();
+                else session.score.Notify(song.ToggleMusic(clock)?"鲸歌播放一次    I  停止":"鲸歌已停止");
+            }
             InspectInput();
             if(watch!=Watch.None && (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.F9)))
             {

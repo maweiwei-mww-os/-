@@ -3,11 +3,13 @@ using static UnityEngine.Mathf;
 
 namespace ShaderLabCourse.Showcase.TradeWind
 {
-    /// <summary>Sample-aligned, phase-continuous orchestration and short diegetic cues.</summary>
+    /// <summary>One optional, sample-aligned performance and independent interaction cues.</summary>
     internal sealed class TideScore : System.IDisposable
     {
         readonly GameObject bus;
-        readonly AudioSource melody,current,brass,effects;
+        readonly AudioSource effects;
+        AudioSource melody,current,brass;
+        double downbeat;
         readonly AudioClip glass,wave;
         TidePhase last;
         int moves,stars,wet,helmDirection;
@@ -15,6 +17,9 @@ namespace ShaderLabCourse.Showcase.TradeWind
         public float Volume=.55f;
         public bool Muted { get; private set; }
         public float Notice { get; private set; }
+        public string Message { get; private set; }
+        internal bool Playing => melody && (AudioSettings.dspTime<downbeat ||
+            melody.isPlaying || current.isPlaying || brass.isPlaying);
 
         AudioSource Voice(string part)
         {
@@ -24,7 +29,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
             source.volume=0;
             source.priority=32;
             if(part==null) return source;
-            source.loop=true;
+            source.loop=false;
             source.clip=Resources.Load<AudioClip>("TradeWindScore/"+part);
             if(!source.clip) Debug.LogWarning("Trade Wind / missing score stem "+part);
             return source;
@@ -35,13 +40,37 @@ namespace ShaderLabCourse.Showcase.TradeWind
             bus=new GameObject("Tides / chamber orchestra"){hideFlags=HideFlags.HideAndDontSave};
             bus.transform.SetParent(parent,false);
             if(!Object.FindObjectOfType<AudioListener>()) bus.AddComponent<AudioListener>();
-            melody=Voice("Base"); current=Voice("Flow"); brass=Voice("Glory");
             effects=Voice(null);
             glass=Cue(false);
             wave=Cue(true);
-            double downbeat=AudioSettings.dspTime+.16;
+        }
+
+        internal void Notify(string message)
+        {
+            Notice=1.62f;
+            Message=message;
+        }
+
+        internal void StopMusic()
+        {
+            downbeat=0;
+            if(!melody)return;
+            melody.Stop();current.Stop();brass.Stop();
+        }
+
+        internal void ToggleMusic()
+        {
+            if(Muted){Notify("已静音，按 K 恢复声音");return;}
+            if(Playing){StopMusic();Notify("配乐已停止");return;}
+            if(!melody)
+            {
+                melody=Voice("Base");current=Voice("Flow");brass=Voice("Glory");
+            }
+            melody.volume=current.volume=brass.volume=0;
+            downbeat=AudioSettings.dspTime+.16;
             foreach(var track in new[]{melody,current,brass})
                 if(track.clip) track.PlayScheduled(downbeat);
+            Notify("配乐播放一次    I  停止");
         }
 
         // A struck glass partial series in D, and a shaped band of noise with a deep swell.
@@ -75,8 +104,9 @@ namespace ShaderLabCourse.Showcase.TradeWind
             if(Input.GetKeyDown(KeyCode.K) || action==TideAction.Sound)
             {
                 Muted=!Muted;
-                Notice=1.62f;
-                melody.mute=current.mute=brass.mute=effects.mute=Muted;
+                if(Muted)StopMusic();
+                effects.mute=Muted;
+                Notify(Muted?"声音已关闭":"声音已开启");
             }
             Notice=Max(0,Notice-dt);
             bool room=game!=null && game.InRoom;
@@ -103,10 +133,14 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 swell=run.Won?1:Max(run.Danger,.43f*run.Wing+.49f*run.Boost);
             }
             float gain=(paused?.19f:1)*Clamp01(Volume/.55f);
-            float ease=1-Exp(-dt*2.32f);
-            melody.volume=Lerp(melody.volume,(turn?.56f:.72f)*gain,ease);
-            current.volume=Lerp(current.volume,(.07f+.61f*flow)*gain,ease);
-            brass.volume=Lerp(brass.volume,.72f*swell*gain,ease);
+            if(Playing)
+            {
+                float ease=1-Exp(-dt*2.32f);
+                float musicGain=gain*.25f;
+                melody.volume=Lerp(melody.volume,(turn?.56f:.72f)*musicGain,ease);
+                current.volume=Lerp(current.volume,(.07f+.61f*flow)*musicGain,ease);
+                brass.volume=Lerp(brass.volume,.72f*swell*musicGain,ease);
+            }
             effects.volume=.62f*gain;
             bool wheel=game!=null && game.Helm.Open;
             if(wheel && (!wheelOpen || helmDirection!=game.Helm.Direction))

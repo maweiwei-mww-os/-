@@ -15,7 +15,8 @@ namespace ShaderLabCourse.Showcase.TradeWind
         readonly AudioSource source;
         Task<float[]> pending;
         AudioClip clip;
-        bool playing;
+        bool playing,requested;
+        float startTime;
 
         public WhaleSong(Transform parent)
         {
@@ -24,16 +25,36 @@ namespace ShaderLabCourse.Showcase.TradeWind
             source=bus.AddComponent<AudioSource>();
             source.playOnAwake=false;
             source.spatialBlend=0;
-            source.loop=true;
+            source.loop=false;
             source.volume=0;
             source.priority=48;
-            pending=Task.Run(Render);
+        }
+
+        public bool Toggle(float time)
+        {
+            if(requested){Stop();return false;}
+            if(!clip && pending==null)pending=Task.Run(Render);
+            startTime=time;
+            requested=true;
+            return true;
+        }
+
+        void Stop()
+        {
+            source.Stop();
+            requested=playing=false;
         }
 
         public void Tick(float time,float volume,bool paused)
         {
-            if(!bus)return;
-            if(paused || volume<=0)
+            if(!bus || !requested)return;
+            float elapsed=time-startTime;
+            if(volume<=0 || elapsed<0 || elapsed>=NightPassage.Period)
+            {
+                Stop();
+                return;
+            }
+            if(paused)
             {
                 if(playing)source.Stop();
                 playing=false;
@@ -42,7 +63,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
             if(pending!=null)
             {
                 if(!pending.IsCompleted)return;
-                if(pending.IsFaulted){Debug.LogException(pending.Exception);pending=null;return;}
+                if(pending.IsFaulted){Debug.LogException(pending.Exception);pending=null;Stop();return;}
                 clip=AudioClip.Create("Night passage / sounding",Frames,2,SampleRate,false);
                 clip.hideFlags=HideFlags.HideAndDontSave;
                 clip.SetData(pending.Result,0);
@@ -50,10 +71,10 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 source.clip=clip;
             }
             if(!clip)return;
-            int cursor=(int)(Mathf.Repeat(time,20)*SampleRate)%Frames;
+            int cursor=Min((int)(elapsed*SampleRate),Frames-1);
             int error=Abs(cursor-source.timeSamples);
-            // A wrap from 19.99 to 0 is continuous. Seek only on scrubs or a stall.
-            if(!playing || Min(error,Frames-error)>SampleRate/5)
+            if(playing && !source.isPlaying){Stop();return;}
+            if(!playing || error>SampleRate/5)
             {
                 source.volume=0;
                 source.timeSamples=cursor;

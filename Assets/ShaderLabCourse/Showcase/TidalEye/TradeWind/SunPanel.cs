@@ -138,7 +138,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
                     if(r.Notice>0 && r.Retry<=0)Text(mid,172-25*(1-r.Notice),r.Caption,28,r.Impact>0?Saffron:Cream,title);
                 }
             }
-            if(audio.Notice>0)Text(mid,129,audio.Muted?"声音已关闭":"声音已开启",21,Mint);
+            if(audio.Notice>0)Text(mid,129,audio.Message,21,Mint);
             GUI.color=prior;
         }
     }

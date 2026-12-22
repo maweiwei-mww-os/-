@@ -6,8 +6,8 @@ namespace ShaderLabCourse.Showcase.TradeWind
     // One helm throughout the excursion. No chapter selector or activity cards.
     internal sealed partial class SailingPanel
     {
-        static readonly string[] BayKeys={"回车","W   S","A   D","空格","E","拖动","C   F","T   Y","P   H","K","F9","R"};
-        static readonly string[] BayActions={"进入箱庭","扬帆与收帆","左右掌舵","借风冲刺","回声与平流","环绕取景","镜头与回正","光照与天气","暂停与隐藏","声音开关","观景或回船","回到码头"};
+        static readonly string[] BayKeys={"回车","W   S","A   D","空格","E","拖动","C   F","T   Y","P   H","K   I","F9","R"};
+        static readonly string[] BayActions={"进入箱庭","扬帆与收帆","左右掌舵","借风冲刺","回声与平流","环绕取景","镜头与回正","光照与天气","暂停与隐藏","静音与点播","观景或回船","回到码头"};
 
         public void DrawBay(Voyage v,bool paused,bool chart,bool hidden,TideScore score,TideJourney journey,StarPassage route,bool diving=false,bool following=false,bool port=false)
         {
@@ -39,7 +39,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
             }
             else if(route.Active)LoomPanel(v,route);
             else Helm(v,journey,route);
-            if(score.Notice>0)Caption(muted?"声音已关闭":"声音已开启",69,true);
+            if(score.Notice>0)Caption(score.Message,69,true);
             ShowInk();GUI.color=prior;
         }
 

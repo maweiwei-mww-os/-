@@ -149,7 +149,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
             Text(x,y-1,label,primary?25:22,light?Ink:Cream,title,TextAnchor.MiddleCenter,!light);
             if(primary) Shine(x-w*.35f,y-r.height*.37f,25,1);
         }
-        void Sound() => Token(TideAction.Sound,muted?5:4,muted?"静音":"音乐","K");
+        void Sound() => Token(TideAction.Sound,muted?5:4,muted?"静音":"声音","K");
         void Caption(string message,float y,bool urgent=false)
         {
             float c=width*.5f;
@@ -159,6 +159,14 @@ namespace ShaderLabCourse.Showcase.TradeWind
             Shadow(c,edge,591,h,1);
             Text(c,y,message,22,urgent?Gold:Cream);
             Rule(c,y+(edge==0?31:-31),226);
+        }
+        public void TourAudioNotice(string message)
+        {
+            scale=TideOverlay.Scale;
+            if(scale<=0)return;
+            if(type==null)Prepare();
+            alpha=1;
+            Text(Screen.width/(2*scale),60,message,22,Cream);
         }
         public void TourHint(bool clouds=false,bool song=false,bool held=false)
         {
@@ -211,7 +219,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
             }
             else DrawSea(v,game);
             if(score!=null && score.Notice>0)
-                Caption(muted?"音乐已关闭":"正在播放  ·  潮汐之钟",67,true);
+                Caption(score.Message,67,true);
             ShowInk();
             GUI.color=previous;
         }
