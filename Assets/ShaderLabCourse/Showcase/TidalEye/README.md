@@ -2,20 +2,24 @@
 
 在 Unity 打开本目录的 `TidalEye.unity`，按 Play 后点一下 Game 画面。Windows 试玩版在 `output/TradeWind/WhaleSong/TradeWind.exe`。第五章对所有存档开放。开场停在风蚀原，可以按 **F** 下板探索，或直接按住 **W** 出发。按 **P** 查看操作。
 
-## 星鲸闪卡 · Asterfin
+## 收藏卡 · 魔戒与星鲸
 
-在 `TidalEye.unity` 运行时按 **F1** 打开。Windows 可运行 `output/TradeWind/Card/TradeWind.exe -card` 直接看卡。展示时暂停场景逻辑并临时静音，按 **Esc** 或 **F1** 回到原处。
+在 `TidalEye.unity` 运行时按 **F1** 打开。Windows 双击 `output/TradeWind/Ring/TradeWind.exe` 直接进入魔戒卡。展示时暂停场景逻辑并临时静音，按 **Esc** 或 **F1** 回到原处。
 
 | 操作 | 效果 |
 | --- | --- |
 | 移动鼠标 / 按住左键拖动 | 随光倾斜 / 自由旋转 |
+| 长按左键 | 点亮魔戒刻纹，松开后火光渐退 |
+| Tab | 在魔戒和星鲸之间切换，保留当前角度 |
 | 单击左键 / 右键 | 翻面 / 恢复自动展示和默认大小 |
 | 滚轮 / H | 缩放 / 隐藏操作提示 |
-| 空格 | 固定当前角度，切换原画与闪卡 |
+| 空格 | 停止自动摆动，切换哑光与金属箔 |
 
-正面使用原创生成插画 `Asterfin.png`。在 `TradeWind/Resources/TradeWind/Starfoil.shader` 中，`renderCard` 把相机射线变换到卡片局部空间，与有厚度的圆角卡纸求交。`facePrint` 依照油墨颜色控制镭射强度，`emboss` 生成月轮与海浪的刻纹。光谱和高光使用观察方向，闪点的位置使用卡面坐标。翻到背面的罗盘和刻度由 `TradeWind/StarCompass.hlsl` 绘制。
+两张卡共用 `TradeWind/Resources/TradeWind/Starfoil.shader`。其中 `renderCard` 把相机射线变换到卡片局部空间，与有厚度的圆角卡纸求交。
 
-**小实验**　移一下鼠标后停住，观察卡面上流动的彩光。`haloField` 用两层平滑噪声扰动 Voronoi 采样位置，按距离生成柔光。选中画布当前的运行时材质，把 `_MoveSpeed` 的 X、Y 从 0.08、0.03 改成 0、0，光斑会停住，转动卡片仍能改变光谱。
+**魔戒**　峡谷和古树是原创生成的平面印刷图。金戒由 `TradeWind/Foundry.hlsl` 中的 `goldDistance` 定义截面，`castRing` 在包围球内沿视线求交，计算内外壁法线、环境反射和刻纹。按住左键把 `_Kindle` 从 0 推到 1。斜看时观察戒孔里能看见的远山如何变化。
+
+**星鲸**　正面使用 `Asterfin.png`，卡背换成双鲸雕版。`facePrint` 按油墨颜色控制镭射强度，`emboss` 生成月轮与海浪的刻纹。`haloField` 用两层平滑噪声扰动 Voronoi 采样位置，按距离生成柔光。把运行时材质的 `_MoveSpeed` 从 (0.08, 0.03) 改成 (0, 0)，观察光斑停止流动之后转动卡片时光谱的变化。
 
 ## 夜航鲸歌
 

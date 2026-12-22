@@ -7,7 +7,7 @@ namespace ShaderLabCourse.Showcase
 {
     public sealed partial class TidalEye
     {
-        public void PreviewCard(string dest)
+        public void PreviewCard(string dest,bool ring=false)
         {
             const int w=1500,h=1000;
             var original=GetComponent<MeshRenderer>().sharedMaterial;
@@ -20,9 +20,9 @@ namespace ShaderLabCourse.Showcase
             var target=new RenderTexture(w,h,0,RenderTextureFormat.ARGB32);
             var image=new Texture2D(w,h,TextureFormat.RGBA32,false);
             using var capture=new CommandBuffer{name="Trade Wind / card probe"};
-            Color32[] Frame(string name,float yaw,float pitch,bool foil=true,float time=1.25f)
+            Color32[] Frame(string name,float yaw,float pitch,bool foil=true,float time=1.25f,float zoom=1)
             {
-                SetCardPose(yaw,pitch,1,(float)w/h,time,foil,true);
+                SetCardPose(yaw,pitch,zoom,(float)w/h,time,foil,true);
                 capture.Clear();
                 capture.SetRenderTarget(target);
                 capture.ClearRenderTarget(false,true,Color.black);
@@ -45,6 +45,13 @@ namespace ShaderLabCourse.Showcase
                 if(high-low<60)throw new System.Exception("Blank card face: "+name);
                 return pixels;
             }
+            int Different(Color32[] a,Color32[] b,int threshold)
+            {
+                int count=0;
+                for(int i=0;i<a.Length;i++)
+                    if(Mathf.Abs(a[i].r-b[i].r)+Mathf.Abs(a[i].g-b[i].g)+Mathf.Abs(a[i].b-b[i].b)>threshold)count++;
+                return count;
+            }
             try
             {
                 if(!OpenCard())
@@ -58,19 +65,33 @@ namespace ShaderLabCourse.Showcase
                 {
                     if(!audible.mute || !silent.mute)throw new System.Exception("Card did not silence the scene");
                     var shader=canvas.sharedMaterial.shader;
-                    Frame("Front",0,0);
+                    if(!ring && !SelectPrint(false))throw new System.Exception("Missing whale card");
+                    var front=Frame("Front",0,0);
                     var foil=Frame("Tilt",23,-11);
                     var later=Frame("Flow",23,-11,true,3.25f);
                     var matte=Frame("Matte",23,-11,false);
-                    Frame("Back",180,0);
-                    Report(shader);
-                    for(int i=0;i<foil.Length;i++)
+                    var back=Frame("Back",180,0);
+                    if(ring)
                     {
-                        var a=foil[i];var b=matte[i];
-                        if(Mathf.Abs(a.r-b.r)+Mathf.Abs(a.g-b.g)+Mathf.Abs(a.b-b.b)>12)changed++;
-                        var c=later[i];
-                        if(Mathf.Abs(a.r-c.r)+Mathf.Abs(a.g-c.g)+Mathf.Abs(a.b-c.b)>24)moved++;
+                        Frame("Left",-21,9);
+                        Frame("Side",59,15);
+                        Frame("Close",-7,4,zoom:1.85f);
+                        canvas.sharedMaterial.SetFloat("_Kindle",1f);
+                        var kindled=Frame("Kindle",0,0);
+                        canvas.sharedMaterial.SetFloat("_Kindle",0f);
+                        int heated=Different(front,kindled,24);
+                        if(heated<1000)throw new System.Exception("Kindle had no visible effect");
+                        if(Different(front,back,24)<50000)throw new System.Exception("Card flip failed");
+                        if(!SelectPrint(false))throw new System.Exception("Could not select whale card");
+                        int swapped=Different(front,Frame("Whale",0,0),24);
+                        if(swapped<50000)throw new System.Exception("Switching prints did not change the image");
+                        if(!SelectPrint(true) || Different(front,Frame("Restored",0,0),12)>1000)
+                            throw new System.Exception("Could not restore the ring print");
+                        Debug.Log($"MedusaBayCheck: ring kindle changed {heated} pixels, whale changed {swapped}, print restored.");
                     }
+                    Report(shader);
+                    changed=Different(foil,matte,12);
+                    moved=Different(foil,later,24);
                     if(changed<1000)throw new System.Exception("Foil did not change the rendered card");
                     if(moved<1000)throw new System.Exception("The light pools did not move with the card held still");
                 }
@@ -408,9 +429,16 @@ namespace ShaderLabCourse.Showcase
         {
             var args=System.Environment.GetCommandLineArgs();
             bool card=System.Array.IndexOf(args,"-card-shot")>=0;
-            if(!card && System.Array.IndexOf(args,"-scope-shot")<0)return;
+            bool capture=card || System.Array.IndexOf(args,"-scope-shot")>=0;
+#if !TRADEWIND_RING_PLAYER
+            if(!capture)return;
+#endif
             var scene=Object.FindObjectOfType<TidalEye>();
-            if(scene)scene.StartCoroutine(scene.InspectionFrame(card));
+            if(!scene)return;
+#if TRADEWIND_RING_PLAYER
+            if(!scene.OpenCard())Debug.LogError("Could not open the ring card at startup");
+#endif
+            if(capture)scene.StartCoroutine(scene.InspectionFrame(card));
         }
         System.Collections.IEnumerator InspectionFrame(bool card)
         {

@@ -3,6 +3,9 @@ Shader "ShaderLabCourse/Showcase/Starfoil"
     Properties
     {
         _Artwork ("Front print",2D) = "white" {}
+        _Reverse ("Engraved back",2D) = "black" {}
+        _Relic ("Artifact print",Float) = 0
+        _Kindle ("Fire",Range(0,1)) = 0
         _MoveSpeed ("Foil flow (UV / second)",Vector) = (.08,.03,0,0)
     }
     SubShader
@@ -10,7 +13,7 @@ Shader "ShaderLabCourse/Showcase/Starfoil"
         Tags { "RenderType"="Opaque" "Queue"="Background" }
         Pass
         {
-            Name "Asterfin"
+            Name "Collector print"
             Cull Off ZTest Always ZWrite Off
             HLSLPROGRAM
             #pragma target 4.0
@@ -18,9 +21,9 @@ Shader "ShaderLabCourse/Showcase/Starfoil"
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
-            #include "../../StarCompass.hlsl"
 
-            sampler2D _Artwork;
+            sampler2D _Artwork, _Reverse;
+            float _Relic, _Kindle;
             float4 _MoveSpeed;
             float4x4 _ViewToCard;
             float4 _CardView; // aspect, magnification, time, foil
@@ -57,6 +60,14 @@ Shader "ShaderLabCourse/Showcase/Starfoil"
             // A low-contrast velvet field with defocused glints, behind the print.
             float3 studio(float2 uv,float2 px,float2 tilt)
             {
+                if(_Relic>.5)
+                {
+                    float2 pos=uv+float2(.39,-.45)+tilt*.07;
+                    float3 velvet=float3(.021,.021,.025)+float3(.179,.165,.144)*exp2(-dot(pos,pos)*1.49);
+                    pos=uv+float2(-.46,.55)-tilt*.04;
+                    velvet+=float3(.121,.072,.035)*exp2(-dot(pos,pos)*2.53)*(1.+.41*_Kindle);
+                    return velvet+.022*(coin(px)-.5);
+                }
                 float3 col=float3(.015,.025,.069);
                 float2 p=uv+float2(.45,-.34)+tilt*.13;
                 col+=float3(.068,.24,.31)*exp2(-dot(p,p)*1.55);
@@ -173,6 +184,8 @@ Shader "ShaderLabCourse/Showcase/Starfoil"
                 return c;
             }
 
+            #include "../../Foundry.hlsl"
+
             float3 renderCard(float2 uv,float2 px)
             {
                 float aspect=_CardView.x;
@@ -221,10 +234,20 @@ Shader "ShaderLabCourse/Showcase/Starfoil"
                 float stripe=soft(u*7.9)*soft(v*2.2);
                 float light=.83*soft(u*3.7)*soft(v*1.64)+.53*soft((u-.46)*8.)+.53*soft((u+.44)*8.);
                 float3 spectrum=spectrumAt(.065+2.13*angle.x+.31*angle.y+.032*sin(12.*v));
-                float halo=_CardView.w*haloField(p,tilt);
+                float pix=max(.0002,length(fwidth(p))*.67);
+                float halo=0.;
                 float3 col;
-                if(front)col=facePrint(p,tilt,spectrum,stripe,light,side,halo);
-                else col=StarCompass(p,.76*light*_CardView.w+.38*halo,spectrum);
+                if(_Relic>.5 || !front)
+                {
+                    col=giltPrint(p,ray,tilt,margin,pix,spectrum,light,front);
+                    float3 trim=lerp(float3(.105,.077,.057),float3(.92,.744,.431),
+                        saturate(.33+.32*cos(4.*p.y+2.8*p.x-9.*u)+.31*light));
+                    trim+=soft((margin-.004)*610.)*float3(.47,.39,.23);
+                    col=lerp(trim,col,smoothstep(.012-aa,.012+aa,margin));
+                    return lerp(bg,lerp(rim,col,cover),max(cover,solid));
+                }
+                halo=_CardView.w*haloField(p,tilt);
+                col=facePrint(p,tilt,spectrum,stripe,light,side,halo);
                 // Metallic trapping, a pair of hairlines, then the cut bevel.
                 float tint=.43+.32*cos(5.*p.y+3.*p.x-8.*u)+.17*cos(10.*p.x-6.*v);
                 float3 metal=lerp(float3(.25,.28,.37),float3(1.,.98,.85),saturate(tint+.23*light));

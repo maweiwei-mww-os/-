@@ -9,18 +9,34 @@ namespace ShaderLabCourse.Showcase
         MaterialPropertyBlock previousPrintData;
         AudioSource[] cardSources;
         bool[] previousMutes;
-        bool cardFoil, cardHide, cardIdle, cardDrag, cardMoved;
+        bool cardFoil, cardHide, cardIdle, cardDrag, cardMoved, ringPrint;
         Vector2 cardStart, cardLast, cardAngle, cardTarget;
-        float cardZoom, cardScale, cardClock;
+        float cardZoom, cardScale, cardClock, cardPress, cardHeat;
+
+        bool SelectPrint(bool ring)
+        {
+            var front=Resources.Load<Texture2D>(ring?"TradeWind/AshenPass":"TradeWind/Asterfin");
+            var back=Resources.Load<Texture2D>(ring?"TradeWind/ElderTree":"TradeWind/DeepReverse");
+            if(!front || !back || !cardMaterial)return false;
+            cardMaterial.SetTexture("_Artwork",front);
+            cardMaterial.SetTexture("_Reverse",back);
+            cardMaterial.SetFloat("_Relic",ring?1:0);
+            ringPrint=ring;
+            cardHeat=cardPress=0;
+            cardMaterial.SetFloat("_Kindle",0);
+            return true;
+        }
 
         bool OpenCard()
         {
             if(cardMaterial)return true;
             var shader=Resources.Load<Shader>("TradeWind/Starfoil");
-            var print=Resources.Load<Texture2D>("TradeWind/Asterfin");
-            if(!shader || !shader.isSupported || !print)
+            if(!shader || !shader.isSupported)return false;
+            cardMaterial=new Material(shader){hideFlags=HideFlags.HideAndDontSave};
+            if(!SelectPrint(true))
             {
-                Debug.LogWarning("Trade Wind / card print or shader unavailable");
+                Free(cardMaterial);cardMaterial=null;
+                Debug.LogWarning("Trade Wind / missing card print");
                 return false;
             }
             canvas=GetComponent<MeshRenderer>();
@@ -29,8 +45,6 @@ namespace ShaderLabCourse.Showcase
             previousPrintData=new MaterialPropertyBlock();
             canvas.GetPropertyBlock(previousPrintData);
             canvas.SetPropertyBlock(null);
-            cardMaterial=new Material(shader){hideFlags=HideFlags.HideAndDontSave};
-            cardMaterial.SetTexture("_Artwork",print);
             canvas.sharedMaterial=cardMaterial;
             cardSources=GetComponentsInChildren<AudioSource>(true);
             previousMutes=new bool[cardSources.Length];
@@ -79,6 +93,7 @@ namespace ShaderLabCourse.Showcase
             if(!cardMaterial)return toggle && OpenCard();
             if(toggle || Input.GetKeyDown(KeyCode.Escape)){CloseCard();return true;}
             if(Input.GetKeyDown(KeyCode.H))cardHide=!cardHide;
+            if(Input.GetKeyDown(KeyCode.Tab))SelectPrint(!ringPrint);
             if(Input.GetKeyDown(KeyCode.Space))
             {
                 cardFoil=!cardFoil;
@@ -94,11 +109,13 @@ namespace ShaderLabCourse.Showcase
                 cardIdle=false;
                 cardDrag=true;
                 cardMoved=false;
+                cardPress=0;
                 cardStart=p;
                 cardTarget=cardAngle;
             }
             if(cardDrag)
             {
+                cardPress+=dt;
                 if((p-cardStart).sqrMagnitude>16)cardMoved=true;
                 if(cardMoved)
                 {
@@ -107,7 +124,7 @@ namespace ShaderLabCourse.Showcase
                 }
                 if(!Input.GetMouseButton(0))
                 {
-                    if(!cardMoved && Input.GetMouseButtonUp(0))
+                    if(!cardMoved && (!ringPrint || cardPress<.28f) && Input.GetMouseButtonUp(0))
                         cardTarget=new Vector2(Round(cardAngle.x/180)*180+180,0);
                     cardDrag=false;
                 }
@@ -126,7 +143,10 @@ namespace ShaderLabCourse.Showcase
                 cardAngle.x=DeltaAngle(0,cardAngle.x);
             }
             cardClock+=dt;
-            if(cardIdle)cardTarget=new Vector2(15*Sin(cardClock*.82f-.73f),8*Cos(cardClock*1.09f-.9f));
+            if(cardIdle)cardTarget=new Vector2(14*Sin(cardClock*.54f-.73f),7*Cos(cardClock*.67f-.9f));
+            bool kindle=ringPrint && cardDrag && cardPress>.18f;
+            cardHeat=MoveTowards(cardHeat,kindle?1:0,dt*(kindle?1.55f:.74f));
+            cardMaterial.SetFloat("_Kindle",SmoothStep(0,1,cardHeat));
             cardAngle=Vector2.Lerp(cardAngle,cardTarget,1-Exp(-dt*(cardDrag?24:9)));
             cardScale=Lerp(cardScale,cardZoom,1-Exp(-dt*12));
             SetCardPose(cardAngle.x,cardAngle.y,cardScale,view.aspect,cardClock,cardFoil,false);
@@ -139,15 +159,15 @@ namespace ShaderLabCourse.Showcase.TradeWind
 {
     internal sealed partial class SailingPanel
     {
-        internal void CardGuide(bool foil)
+        internal void CardGuide(bool foil,bool ring)
         {
             if(type==null)Prepare();
             scale=Min(Screen.width/760f,Screen.height/850f);
             alpha=1;
             float x=Screen.width/(2*scale), h=Screen.height/scale;
-            Text(x,h-26,foil?"拖动旋转     点击翻面     滚轮缩放     空格看原画     右键复位     H 隐藏     Esc 返回"
-                             :"拖动旋转     点击翻面     滚轮缩放     空格看闪卡     右键复位     H 隐藏     Esc 返回",
-                 15,new Color32(195,211,227,230));
+            string gestures=ring?"按住点燃    拖动旋转    单击翻面    滚轮缩放":"拖动旋转    单击翻面    滚轮缩放";
+            Text(x,h-26,gestures+(foil?"    空格去箔":"    空格镭射")+"    Tab 换卡    右键复位    H 隐藏    Esc 返回",
+                 15,ring?new Color32(220,205,180,231):new Color32(195,211,227,230));
         }
     }
 }

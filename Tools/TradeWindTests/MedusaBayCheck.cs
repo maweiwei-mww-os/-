@@ -17,15 +17,16 @@ public static class MedusaBayCheck
         bool profile=mode=="coast" || mode=="coastbuild" || scope;
         bool port=mode=="port" || mode=="portbuild" || profile;
         bool quiet=mode=="quiet" || mode=="quietbuild";
-        bool card=mode=="card" || mode=="cardbuild";
-        string folder=card?"Card":quiet?"Quiet":lod?"Detail":scope?"Scope":profile?"Coast":port?"Harbor":"Medusa";
+        bool ring=mode=="ring" || mode=="ringbuild";
+        bool card=ring || mode=="card" || mode=="cardbuild";
+        string folder=ring?"Ring":card?"Card":quiet?"Quiet":lod?"Detail":scope?"Scope":profile?"Coast":port?"Harbor":"Medusa";
         string dest=Path.GetFullPath("../../output/TradeWind/"+folder);
         Directory.CreateDirectory(dest);
         var scene=UnityEditor.SceneManagement.EditorSceneManager.OpenScene(path);
         var eye=UnityEngine.Object.FindObjectOfType<TidalEye>();
         GraphicsSettings.defaultRenderPipeline=eye.coursePipeline;
         QualitySettings.renderPipeline=eye.coursePipeline;
-        if(card)eye.PreviewCard(dest);
+        if(card)eye.PreviewCard(dest,ring);
         else if(quiet)eye.CheckMusic();
         else eye.PreviewBells(dest,mode=="film" || mode=="final",port,profile);
         foreach(var shader in new[]{eye.skyShader,eye.GetComponent<MeshRenderer>().sharedMaterial.shader}){
@@ -33,14 +34,16 @@ public static class MedusaBayCheck
                 Debug.Log("MedusaBayCheck: "+msg.severity+" "+msg.file+" "+msg.line+" "+msg.message);
             if(ShaderUtil.ShaderHasError(shader))throw new Exception("Reef shader error");
         }
-        if(mode!="build" && mode!="final" && mode!="portbuild" && mode!="coastbuild" && mode!="scopebuild" && mode!="lodbuild" && mode!="quietbuild" && mode!="cardbuild")return;
+        if(mode!="build" && mode!="final" && mode!="portbuild" && mode!="coastbuild" && mode!="scopebuild" && mode!="lodbuild" && mode!="quietbuild" && mode!="cardbuild" && mode!="ringbuild")return;
         PlayerSettings.companyName="TradeWind";PlayerSettings.productName="Trade Wind";
         PlayerSettings.runInBackground=false;
         PlayerSettings.defaultScreenWidth=1600;PlayerSettings.defaultScreenHeight=900;
         PlayerSettings.fullScreenMode=FullScreenMode.Windowed;PlayerSettings.resizableWindow=true;
         PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64,new[]{GraphicsDeviceType.Direct3D11});
         AssetDatabase.SaveAssets();
-        var b=BuildPipeline.BuildPlayer(new BuildPlayerOptions{scenes=new[]{path},target=BuildTarget.StandaloneWindows64,locationPathName=Path.Combine(dest,"TradeWind.exe")});
+        var options=new BuildPlayerOptions{scenes=new[]{path},target=BuildTarget.StandaloneWindows64,locationPathName=Path.Combine(dest,"TradeWind.exe")};
+        if(ring)options.extraScriptingDefines=new[]{"TRADEWIND_RING_PLAYER"};
+        var b=BuildPipeline.BuildPlayer(options);
         Debug.Log("MedusaBayCheck: player "+b.summary.result+" errors "+b.summary.totalErrors);
         if(b.summary.result!=BuildResult.Succeeded)throw new Exception("Player failed");
     }
