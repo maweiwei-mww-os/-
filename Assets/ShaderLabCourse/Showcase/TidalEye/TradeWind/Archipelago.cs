@@ -15,11 +15,67 @@ namespace ShaderLabCourse.Showcase.TradeWind
         static readonly V Across = new V(-Axis.z, 0, Axis.x);
         static V Disc(V p, float radius) => new V(p.x, p.z, radius);
 
-        // Stored as world X, world Z, radius. Keep the middle of the gate navigable.
-        public static readonly V[] Reefs = {
-            Disc(Gate - Across * 15.8f, 7.9f), Disc(Gate + Across * 15.8f, 7.9f),
-            Disc(Falls, 21), Disc(Farm, 21.5f), Disc(Crater, 22)
+        // One entry per island. The keel, chart, surrounding shoals and render
+        // batches use this exact same waterline. Adjacent stacks leave a sail lane.
+        // X, Z, radius and summit height in metres.
+        static readonly Vector4[] Outer =
+        {
+            new Vector4(-363,-116,48,82), new Vector4(-448,-66,27,44), new Vector4(-320,-199,18,34),
+            new Vector4(-338,192,41,68), new Vector4(-401,255,32,47), new Vector4(-301,122,13,26),
+            new Vector4(-125,407,49,102), new Vector4(-207,356,25,51), new Vector4(-36,389,18,37),
+            new Vector4(141,364,43,79), new Vector4(87,439,31,63), new Vector4(210,335,15,23),
+            new Vector4(366,259,47,87), new Vector4(284,297,24,39), new Vector4(435,201,16,58),
+            new Vector4(383,-43,51,76), new Vector4(433,39,25,64), new Vector4(401,-129,16,36),
+            new Vector4(224,-326,43,86), new Vector4(309,-306,27,43), new Vector4(196,-404,22,46),
+            new Vector4(-105,-383,52,93), new Vector4(-197,-341,29,57), new Vector4(-21,-406,14,23)
         };
+        public static readonly V[] Reefs=Coastline();
+        static readonly string[] Groups={
+            "双鲸岬","西风湾","雪鹭峰","青瓷屿","白礁群岛","玄武角","赤帆岛","暮潮群山"
+        };
+        internal static string NearbyGroup(Vector2 vessel,out float shore)
+        {
+            int nearest=0;
+            shore=float.PositiveInfinity;
+            for(int i=0;i<Outer.Length;i++)
+            {
+                Vector4 site=Outer[i];
+                float gap=Vector2.Distance(vessel,(Vector2)site)-site.z;
+                if(gap>=shore)continue;
+                nearest=i;
+                shore=gap;
+            }
+            return Groups[nearest/3];
+        }
+        static V[] Coastline()
+        {
+            var reefs=new V[5+Outer.Length];
+            reefs[0]=Disc(Gate-Across*15.8f,7.9f);
+            reefs[1]=Disc(Gate+Across*15.8f,7.9f);
+            reefs[2]=Disc(Falls,21);
+            reefs[3]=Disc(Farm,21.5f);
+            reefs[4]=Disc(Crater,22);
+            for(int i=0;i<Outer.Length;i++)reefs[5+i]=(V)Outer[i];
+            return reefs;
+        }
+
+        static readonly int IslandsId=Shader.PropertyToID("_OuterRocks");
+        static readonly int LimitId=Shader.PropertyToID("_OuterLimit");
+        public static void BindOuter(MaterialPropertyBlock block)
+        {
+            block.SetVectorArray(IslandsId,Outer);
+            block.SetFloat(LimitId,Voyage.Limit);
+        }
+
+        public static void BuildOuter(System.Action<Mesh> add)
+        {
+            for(int i=0;i<Outer.Length;i++)
+            {
+                var mesh=new InkMesh();
+                Headland(mesh,Outer[i],i);
+                add(mesh.Bake("Outer coast / "+i,separateFaces:true));
+            }
+        }
 
         public static void Build(InkMesh m)
         {
@@ -27,7 +83,6 @@ namespace ShaderLabCourse.Showcase.TradeWind
             TwinFalls(m);
             WindFarm(m);
             Caldera(m);
-            CloudForest(m);
         }
 
         static V Up(float y) => V.up * y;
@@ -36,85 +91,181 @@ namespace ShaderLabCourse.Showcase.TradeWind
         static readonly string[] Greenstone = { "37616B", "397972", "4D8982", "265768", "5D877A" };
         static readonly string[] Basalt = { "39354B", "67445C", "40435E", "242C43", "81505B" };
 
-        // A second, distant chain beyond the playable coast. Each eroded pillar
-        // has an individual lean and fork, rather than a flat mountain card.
-        static void CloudForest(InkMesh m)
+        // A low apron, offset intersecting spines and detached surf boulders.
+        // All roots stay within the conservative keel envelope of their island.
+        static void Headland(InkMesh m,Vector4 chart,int id)
         {
-            var forest=new System.Random(719);
-            float U(float a,float b)=>a+(b-a)*(float)forest.NextDouble();
-            void Grove(V p,float r)
+            V center=new V(chart.x,0,chart.y);
+            float r=chart.z,h=chart.w;
+            float phase=id*2.371f+.36f;
+            V axis=Radial(phase),side=Radial(phase+PI*.5f);
+            int zone=(id/3+id%3)%3;
+            var rng=new System.Random(id*2851+241);
+            float R()=> (float)rng.NextDouble();
+            bool large=id%3==0;
+            string limestone=zone==0?"929587":zone==1?"B0A597":"758383";
+            string shade=zone==0?"636D5F":zone==1?"8B745D":"536575";
+            bool snow=id/3==2;
+            bool bridge=id==12 || id==3;
+            bool needle=snow || id/3==5 || id%3==2;
+            if(id/3==6){limestone="BD7852";shade="985344";}
+            if(id/3==5){limestone="626577";shade="4B5063";}
+            if(bridge){limestone="C7BBA1";shade="A39276";}
+            if(snow){limestone="798598";shade="697384";}
+            float kind=snow?-.43f:-.40f-zone*.01f;
+
+            // One smooth normal per grid intersection, then introduce a
+            // fraction of each face normal to keep broken edges readable.
+            void Crag(V foot,float xRadius,float zRadius,float high,float bearing,float bend,int n,int rows,bool apron)
             {
-                V top=p+Up(U(.58f,1.41f)*r);
-                m.Rod(p-Up(.55f*r),top,.19f*r,"344755",4,.11f*r);
-                m.Gem(top,new V(r,.65f*r,r*.83f),"246B61",6);
-                m.Gem(top+new V(.31f,.42f,.13f)*r,new V(.73f,.47f,.76f)*r,"489060",5);
-            }
-            void Pinnacle(V p,float r,float h,int seed)
-            {
-                const int edges=11;
-                var summit=p+Up(h)+Radial(2.4f*seed)*(.25f*r);
-                var ring=new V[edges];
-                var next=new V[edges];
-                float[] tiers={-.1f,.11f,.28f,.52f,.64f,.83f,.94f,.966f,1};
-                float[] girth={1.21f,1,.74f,.63f,.72f,.55f,.68f,.76f,.67f};
-                string[] tone={"314D63","4A646C","50666A","3E5261","486563","48716B","506765","275A58","428160"};
-                float phase=seed*2.21f;
-                V D(int i)=>Radial(i*(PI*2/edges)+phase);
-                for(int j=0;j<tiers.Length;j++)
+                V x=Radial(bearing),z=Radial(bearing+PI*.5f);
+                int N=n*rows;
+                var vert=new V[N];
+                var normal=new V[N];
+                float seed=R()*5.94f;
+                float cap=apron?.73f:needle?.07f+.12f*R():.23f+R()*.47f;
+                for(int k=0;k<n;k++)
                 {
-                    for(int k=0;k<edges;k++)
+                    float a=(k+.14f*Sin(2.23f*k))*PI*2/n;
+                    float rib=Cos(a*5+seed)+.43f*Sin(9*a-seed)+.21f*Sin(17*a+seed*2);
+                    float fracture=.126f*Sin(a*3+seed)+.072f*rib;
+                    float folds=.095f*Sin(2*a+seed)+.055f*Cos(5*a+.7f*seed);
+                    V radial=x*(xRadius*Cos(a))+z*(zRadius*Sin(a));
+                    for(int j=0;j<rows;j++)
                     {
-                        float fold=1+.18f*Cos(k*4.3f+phase)+.13f*Sin(k*3.21f);
-                        float slope=Cos(k*1.47f+phase+.47f*j)*(j>=6?.023f:.047f);
-                        next[k]=V.LerpUnclamped(p,summit,tiers[j]+slope)+D(k)*(girth[j]*fold*r*U(.96f,1.04f));
+                        float t=Max(0,j-1)/(float)(rows-2);
+                        float u=t*.92f;
+                        float lift=Sin(PI*t);
+                        float toe=apron?.938f+.036f*Sin(a*5+seed)+.018f*rib:.92f;
+                        float shoulder=.112f*lift*Sin(13.1f*u+.49f*rib+seed);
+                        float mass=Lerp(toe,cap,needle?t:t*t)+fracture*(needle?lift:t)+shoulder;
+                        mass+=.03f*lift*(R()-.5f);
+                        float slope=apron?1f:1.18f;
+                        float erosion=apron?.41f:needle?.48f:1.06f;
+                        float height=j==0?-4f:high*(u+erosion*folds*t+.07f*lift*(R()-.5f));
+                        V v=foot+x*(bend*xRadius*t)+radial*Max(.103f,mass*slope);
+                        V delta=v-center;
+                        if(delta.sqrMagnitude>r*r)v=center+delta.normalized*r;
+                        vert[k*rows+j]=v+Up(height);
                     }
-                    if(j>0)
-                    for(int k=0;k<edges;k++)
-                    {
-                        int l=(k+1)%edges;
-                        string color=k%3==1 && j<7?"3A515D":tone[j];
-                        m.Tri(ring[k],next[k],ring[l],color);
-                        m.Tri(next[k],next[l],ring[l],color);
-                        if(j==8)m.Tri(next[k],next[l],summit,tone[j]);
-                        if((j==8 || j==4) && U(0,1)<.58f)
-                        {
-                            float width=U(.16f,.42f)*r;
-                            Grove(next[k]-D(k)*width*.21f,width);
-                            if(j==8)
-                            {
-                                V a=ring[k]+D(k)*.17f;
-                                V h0=ring[l]+D(l)*.17f;
-                                V b=V.Lerp(a,h0,.53f)+Up(-U(.11f,.35f)*h);
-                                m.Tri(a,h0,b,"28675C",.51f);
-                            }
-                        }
-                    }
-                    V[] old=next;next=ring;ring=old;
                 }
-                Grove(summit,r*.45f);
+                V summit=foot+x*(bend*xRadius)+Up(high*(needle && !apron?1.052f:1f));
+                for(int k=0;k<n;k++)
+                for(int j=0;j<rows;j++)
+                {
+                    int q=k*rows+j;
+                    V width=vert[(q+rows)%N]-vert[(q-rows+N)%N];
+                    V up=(j==rows-1?summit:vert[q+1])-vert[j==0?q:q-1];
+                    normal[q]=V.Cross(up,width).normalized;
+                }
+                void RockFace(int a,int b,int c,string color)
+                {
+                    V face=V.Cross(vert[b]-vert[a],vert[c]-vert[a]).normalized;
+                    V Blend(int idx)=>V.Lerp(normal[idx],face,.29f).normalized;
+                    m.SmoothSolidTri(vert[a],vert[b],vert[c],Blend(a),Blend(b),Blend(c),color,kind);
+                }
+                for(int k=0;k<n;k++)
+                {
+                    int q=k*rows,s=(q+rows)%N;
+                    string color=high<h*.47f && R()<.43f?shade:limestone;
+                    for(int j=0;j<rows-1;j++)
+                    {
+                        int a=q+j,b=s+j;
+                        RockFace(a,a+1,b+1,color);
+                        RockFace(a,b+1,b,color);
+                    }
+                    int t=q+rows-1,u=s+rows-1;
+                    m.SmoothSolidTri(vert[t],summit,vert[u],normal[t],V.up,normal[u],limestone,kind);
+                    m.SmoothSolidTri(vert[q],vert[s],foot-Up(4),V.down,V.down,V.down,shade,kind);
+                    if(high>4 && (apron || k%2==0) && (!needle || high<42))
+                    {
+                        float r0=apron?.98f+R()*1.93f:.73f+R()*1.28f;
+                        Tuft(m,vert[t],r0,phase+k,!apron && R()>.73f);
+                    }
+                }
             }
-            void Massif(float bearing,float radius,float width,float height,int seed)
+
+            float shelf=Min(h*.18f,5f+R()*4);
+            Crag(center,r*.98f,r*.95f,shelf,phase,0,large?47:26,5,true);
+            // Limestone bridges sit on the rock shelf, above the navigation line.
+            if(bridge)
             {
-                V d=Radial(bearing*Deg2Rad),side=new V(-d.z,0,d.x);
-                V peak=d*radius;
-                Pinnacle(peak,width,height,seed);
-                Pinnacle(peak+side*width*1.44f-d*width*.16f,width*.66f,height*U(.55f,.91f),seed+1);
-                Pinnacle(peak-side*width*1.15f-d*width*.7f,width*.47f,height*U(.24f,.57f),seed+2);
-                Pinnacle(peak+side*width*2.5f+d*width*.34f,width*.49f,height*.29f,seed+3);
+                float yaw=id==12?-.46f:.85f;
+                axis=Radial(yaw);side=Radial(yaw+PI*.5f);
+                Crag(center-axis*r*.56f,r*.238f,r*.43f,h*.94f,yaw,-.26f,23,11,false);
+                Crag(center+axis*r*.55f,r*.26f,r*.35f,h*.66f,yaw,.13f,21,9,false);
+                const int steps=27,ring=12;
+                V Point(int step,int k)
+                {
+                    float t=step/(float)steps,angle=(k%ring)*2*PI/ring;
+                    float wave=Sin(PI*t);
+                    V spine=center+axis*(r*1.18f*(t-.5f))+side*(r*.034f*Sin(t*8))+
+                        Up(h*(.57f-.14f*t+.176f*wave));
+                    return spine+Up(h*(.189f-.096f*wave)*Cos(angle)*(1+.13f*Cos(2.25f*step+k%ring)))
+                        +side*(r*Sin(angle)*(.26f+.044f*Sin(.7f*step+3*angle)));
+                }
+                for(int j=0;j<steps;j++)
+                {
+                    for(int k=0;k<ring;k++)
+                        m.Quad(Point(j,k),Point(j,k+1),Point(j+1,k+1),Point(j+1,k),k>3 && k<9?shade:limestone,kind);
+                    if(j%2==0)Tuft(m,Point(j,0),.74f+1.28f*R(),j*2.4f,j==6);
+                }
             }
-            Massif(19,377,36,79,11);
-            Massif(55,358,27,64,26);
-            Massif(73,395,39,110,31);
-            Massif(121,374,29,95,46);
-            Massif(148,365,25,68,52);
-            Massif(207,391,44,80,66);
-            Massif(265,363,33,96,72);
-            Massif(302,366,28,64,81);
+            else
+            {
+                Crag(center-axis*(.17f*r),r*(needle?.52f:.43f),r*.37f,h,phase,-.36f,large?35:23,11,false);
+                Crag(center+axis*(.24f*r)+side*(.085f*r),r*.39f,r*.29f,h*(.49f+.34f*R()),phase+.37f,.41f,23,9,false);
+            }
+            for(int k=0;k<(large?8:4);k++)
+            {
+                float a=k*2.4f+phase;
+                V root=center+Radial(a)*(r*(.43f+.21f*R()));
+                float high=h*(.16f+.31f*R())*(bridge?.47f:needle?1.29f:1);
+                Crag(root,r*(.185f+.124f*R()),r*.23f,high,a,-.37f,13,6,false);
+            }
+            // Broken rim of sea stacks, set into the sloping coast at various heights.
+            for(int k=0;k<(large?32:15);k++)
+            {
+                float a=k*2.4f+phase;
+                V root=center+Radial(a)*(r*(.778f+.12f*R()));
+                float size=Min(.19f*r,1.7f+R()*5.3f);
+                Crag(root,size*.84f,size,1.5f+R()*size*1.69f,a,-.44f,7,4,false);
+            }
         }
 
-        // Flat summit, eroded underside, narrow band of exposed stone just below the turf.
+        static void Tuft(InkMesh m,V root,float radius,float phase,bool tall)
+        {
+            float scale=radius*(tall?1.31f:1f);
+            V stem=Up(scale*(tall?1.35f:.18f))+Radial(phase)*(.14f*scale);
+            if(tall)m.Rod(root-Up(.33f*scale),root+stem,.097f*scale,"544C37",5,.035f*scale);
+            V p=root+stem;
+            for(int j=0;j<(tall?4:2);j++)
+            {
+                float r=scale*(j==0?.82f:.55f);
+                V tip=p+Radial(phase+j*2.4f)*r*(j==0?.07f:.83f);
+                tip.y+=j==0?.23f*r:-.046f*r;
+                V Rim(int i)
+                {
+                    float a=i%7*PI*2/7+phase;
+                    return tip+Radial(a)*(r*(.93f+.16f*Cos(3*a)))+Up(.29f*r*Sin(4*a+phase));
+                }
+                for(int k=0;k<7;k++)
+                {
+                    V a=Rim(k),b=Rim(k+1);
+                    V c=tip+Up(.81f*r)+Radial(phase)*r*.14f;
+                    string color=j==0?(k%2==0?"729D56":"568B4F"):(k%3==0?"40774F":"395E3A");
+                    m.Tri(a,c,b,color,-.46f);
+                    m.Tri(a,b,tip-Up(r*.75f),"254D43",-.46f);
+                }
+            }
+        }
+
+        // Keep the top level where the mill and waterfalls sit. A broken second
+        // contour at the waterline interrupts the otherwise straight cliff sides.
         static void Mesa(InkMesh m, V p, float radius, float height, string[] palette, string top, int n)
         {
+            n*=2;
+            float phase=p.x*.74f-p.z*.62f;
             V Vertex(int index, float y, float size)
             {
                 int j = index % n;
@@ -124,16 +275,21 @@ namespace ShaderLabCourse.Showcase.TradeWind
             for (int i = 0; i < n; i++)
             {
                 int j = (i + 1) % n;
-                V a = Vertex(i, -1.6f, 1.05f), b = Vertex(j, -1.6f, 1.05f);
-                V c = Vertex(i, height * (.70f + .14f * Sin(i * 5)), .86f);
-                V d = Vertex(j, height * (.70f + .14f * Sin(j * 5)), .86f);
+                V a = Vertex(i, -2.3f, 1), b = Vertex(j, -2.3f, 1);
+                V Foot(int k)=>Vertex(k,height*(.23f+.09f*Cos(k*1.6f+phase)),.935f+.064f*Sin(1.42f*k+phase));
+                V Rim(int k)=>Vertex(k,height*(.72f+.13f*Sin(k*4.2f+phase)),.84f+.055f*Cos(k*2.34f));
+                V c = Rim(i), d = Rim(j);
                 V e = Vertex(i, height * .94f, .91f), f = Vertex(j, height * .94f, .91f);
                 V g = Vertex(i, height, .875f), h = Vertex(j, height, .875f);
-                m.Tri(a, b, c, palette[i % 5]);
-                m.Tri(c, b, d, palette[(i + 2) % 5]);
-                m.Quad(c, d, f, e, palette[(i + 1) % 5]);
+                V u=Foot(i),v=Foot(j);
+                string tint=palette==Greenstone?"6A897F":"BA795B";
+                m.Quad(a,b,v,u,tint,-.44f);
+                m.Quad(u,v,d,c,tint,-.44f);
+                m.Quad(c,d,f,e,tint,-.44f);
                 m.Quad(e, f, h, g, top);
                 m.Tri(g, h, p + Up(height), top);
+                if(height>4.2f && i%4==0 && radius>5 && Abs(c.x-12)>4.7f)
+                    Tuft(m,c,.73f+.43f*Cos(i*.728f+phase),i*2.14f,false);
             }
         }
 
@@ -384,9 +540,8 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 float a = .4f + i*.9f;
                 V p = Farm + Radial(a)*14.3f + Up(4.7f);
                 float h = 4.84f + 1.49f*Cos(i*3.1f);
-                m.Rod(p-Up(.33f),p+Up(h*.71f),.25f,Oak,5);
-                m.Gem(p+Up(h*.61f),new V(1.74f,h*.56f,1.77f),Jade,6);
-                m.Gem(p+Up(h*.81f)+V.right*.55f,new V(1.29f,h*.43f,1.43f),"609D41",6);
+                if(i%2==0) HarborGrove.Cypress(m,p.x,p.y,p.z,h*1.25f);
+                else HarborGrove.Pine(m,p.x,p.y,p.z,h);
             }
             // Each field follows the curved hillside. Leave two radial lanes between the sheaves.
             for(int i=0; i<36; i++)
@@ -439,7 +594,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
                         float l=j==0?.015f:j==1?.071f:.114f,r=j>=2?.119f:.071f;
                         V e=V.Lerp(a,b,q-l),f=V.Lerp(a,b,q+l);
                         V g=V.Lerp(d,c,w-r),h=V.Lerp(d,c,w+r);
-                        m.Quad(a,e,g,d,Basalt[(i+j)%5]);m.Quad(f,b,c,h,Basalt[(i*3+j+1)%5]);
+                        m.Quad(a,e,g,d,Basalt[(i+j)%5],-.45f);m.Quad(f,b,c,h,Basalt[(i*3+j+1)%5],-.45f);
                         m.Quad(e,f,h,g,j==0?"9A3C43":"FF8627");
                         if(j==1 || j==2)
                         {
@@ -449,8 +604,8 @@ namespace ShaderLabCourse.Showcase.TradeWind
                     }
                     else
                     {
-                        m.Tri(a,b,d,j==3?Red:Basalt[(i+j)%5]);
-                        m.Tri(b,c,d,j==3?"FD732B":Basalt[(i*2+j+1)%5]);
+                        m.Tri(a,b,d,j==3?Red:Basalt[(i+j)%5],j==3?0:-.45f);
+                        m.Tri(b,c,d,j==3?"FD732B":Basalt[(i*2+j+1)%5],j==3?0:-.45f);
                     }
                 }
                 m.Tri(Wall(i,4),Wall(i+1,4),Crater+V.right*2.5f+Up(22.81f),i%2==0?Gold:"FFF09A");

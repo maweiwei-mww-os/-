@@ -103,27 +103,34 @@ namespace ShaderLabCourse.Showcase.TradeWind
             var tmp=previous;previous=fish;fish=tmp;
             lastBoat=here;clock=t;
         }
-        public void Garden(CommandBuffer cmd,Material ink,MaterialPropertyBlock block,V eye,V look,int pass)
+        public void Garden(CommandBuffer cmd,Material ink,MaterialPropertyBlock block,V eye,V sun,int pass,CoastVisibility views)
         {
             block.SetFloat("_BedType",1);
             block.SetVector("_BellHabitat",BellGarden.Habitat);
             int cx=RoundToInt(eye.x/16),cz=RoundToInt(eye.z/16);
-            V ahead=new V(look.x,0,look.z);
+            V shadowShift=-sun*(9f/Max(.25f,sun.y));
             for(int x=cx-2;x<=cx+2;x++)for(int z=cz-2;z<=cz+2;z++){
                 V root=new V(x*16,0,z*16);
                 var offset=root-eye;offset.y=0;
-                if(offset.sqrMagnitude>36*36||V.Dot(ahead,offset)<-12)continue;
+                if(offset.sqrMagnitude>36*36)continue;
+                // Include the bed displacement, soft vegetation and the deep
+                // offshore shelves. Shadow coverage uses the sun's own volume.
+                var box=new Bounds(root-V.up*4.2f,new V(21.4f,11,21.4f));
                 int key=unchecked((x*73856093 ^ z*19349663)&0x7fffffff);
+                var shape=islands[key%3];
+                int lod=offset.sqrMagnitude+eye.y*eye.y>(pass==19?256:576)?1:0;
+                if(pass==19 && !views.CanCastIntoView(box,shadowShift))continue;
+                if(!views.Visible(box,pass==19?0:3,(int)shape.GetIndexCount(lod)/3))continue;
                 float angle=180*(key%2)+(key%17-8)*1.17f;
                 float weight=.89f+.015f*(key%15);
-                cmd.DrawMesh(islands[key%3],Matrix4x4.TRS(root,Quaternion.Euler(0,angle,0),new V(1,weight,1)),ink,0,pass,block);
+                cmd.DrawMesh(shape,Matrix4x4.TRS(root,Quaternion.Euler(0,angle,0),new V(1,weight,1)),ink,lod,pass,block);
             }
         }
-        public void Render(CommandBuffer cmd,Material ink,MaterialPropertyBlock block,V eye,V look)
+        public void Render(CommandBuffer cmd,Material ink,MaterialPropertyBlock block,V eye,CoastVisibility views)
         {
             block.SetFloat("_BedType",0);
             cmd.DrawMesh(sand,Matrix4x4.Translate(new V(FloorToInt(eye.x),0,FloorToInt(eye.z))),ink,0,15,block);
-            Garden(cmd,ink,block,eye,look,15);
+            Garden(cmd,ink,block,eye,V.up,15,views);
             if(school)
             {
                 ink.enableInstancing=true;
@@ -134,8 +141,8 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 }
             }
         }
-        public void Bells(CommandBuffer cmd,Material ink,MaterialPropertyBlock block,V eye,V look,float time)
-            =>bells.Draw(cmd,ink,block,eye,look,time);
+        public void Bells(CommandBuffer cmd,Material ink,MaterialPropertyBlock block,V eye,V look,float time,CoastVisibility views)
+            =>bells.Draw(cmd,ink,block,eye,look,time,views);
         public void Air(CommandBuffer cmd,Material ink,MaterialPropertyBlock pass)
             =>cmd.DrawMesh(particles,Matrix4x4.identity,ink,0,18,pass);
         static void Free(Object o)

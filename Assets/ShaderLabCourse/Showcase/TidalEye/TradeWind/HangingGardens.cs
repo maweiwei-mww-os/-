@@ -54,7 +54,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
             Spring(m,4,-X,.145f);
             Trellis(m,Centre(2),Horizontal(Centre(3)-Centre(2)),1.14f);
             Trellis(m,Centre(4)-Z*6.26f+X*2.91f,Horizontal(Centre(4)-Centre(3)),1.33f);
-            return m.Bake("Hanging gardens / Stair of the spring herons");
+            return m.Bake("Hanging gardens / Stair of the spring herons",true);
         }
 
         public static Mesh BuildTrail(Vector4[] sites)

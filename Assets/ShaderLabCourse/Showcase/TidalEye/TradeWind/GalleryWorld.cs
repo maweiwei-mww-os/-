@@ -11,7 +11,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
     // same poses. This keeps details attached to the same physical location.
     internal sealed class GalleryWorld : IDisposable
     {
-        public readonly struct Item
+        readonly struct Item
         {
             public readonly Mesh Mesh;
             public readonly Matrix4x4 Model;
@@ -19,11 +19,40 @@ namespace ShaderLabCourse.Showcase.TradeWind
             public Item(Mesh mesh,Matrix4x4 model,float surface)
             { Mesh=mesh;Model=model;Surface=surface; }
         }
-        public readonly List<Item> Items=new List<Item>(80);
+        readonly List<Item> Items=new List<Item>(80);
         readonly List<Mesh> owned=new List<Mesh>();
         readonly Mesh harbor, isles, gardens, palace, windmill, ship, quay, petals;
-        internal Mesh HarborMesh=>harbor;
+        readonly List<Mesh> outer=new List<Mesh>();
+        readonly Dictionary<Mesh,SubMeshDescriptor[]> sectors=new Dictionary<Mesh,SubMeshDescriptor[]>();
+        SubMeshDescriptor[] Sections(Mesh mesh)
+        {
+            if(sectors.TryGetValue(mesh,out var chunks))return chunks;
+            chunks=new SubMeshDescriptor[mesh.subMeshCount];
+            for(int j=0;j<chunks.Length;j++)chunks[j]=mesh.GetSubMesh(j);
+            sectors.Add(mesh,chunks);
+            return chunks;
+        }
+        public void BakeHarbor(CommandBuffer commands,Material ink,MaterialPropertyBlock pass)
+        {
+            var parts=Sections(harbor);
+            for(int i=0;i<parts.Length;i++)
+                if(parts[i].indexCount!=0)commands.DrawMesh(harbor,Matrix4x4.identity,ink,i,0,pass);
+        }
         public readonly Mesh Sea, Spray;
+        public void RenderSea(Matrix4x4 pose,MaterialPropertyBlock pass,CommandBuffer commands,
+            Material ink,CoastVisibility views,bool spray)
+        {
+            var patches=Sections(Sea);
+            for(int i=0;i<patches.Length-1;i++)
+            {
+                var box=patches[i].bounds;
+                box.center+=pose.MultiplyPoint3x4(V.zero);
+                box.Expand(new V(0,18,0));
+                if(views.Visible(box,3,patches[i].indexCount/3))
+                    commands.DrawMesh(Sea,pose,ink,i,4,pass);
+            }
+            if(spray)commands.DrawMesh(Sea,pose,ink,patches.Length-1,4,pass);
+        }
         public Matrix4x4 Wash;
         public Vector4 Vessel,Wind,Power;
         readonly Littoral littoral;
@@ -40,13 +69,14 @@ namespace ShaderLabCourse.Showcase.TradeWind
         Mesh Own(Mesh m){owned.Add(m);return m;}
         public GalleryWorld()
         {
-            Mesh Make(Action<InkMesh> build,string name)
+            Mesh Make(Action<InkMesh> build,string name,bool spatial=true)
             {
-                var m=new InkMesh();build(m);return Own(m.Bake(name));
+                var m=new InkMesh();build(m);return Own(m.Bake(name,spatial));
             }
             harbor=Make(Harbor.Build,"Lantern harbour");
             isles=Make(Archipelago.Build,"Headlands");
-            ship=Make(Clipper.Build,"Trade Wind");
+            Archipelago.BuildOuter(m=>outer.Add(Own(m)));
+            ship=Make(Clipper.Build,"Trade Wind",false);
             gardens=Own(HangingGardens.Build());
             palace=Own(LagoonCity.Build());
             quay=Own(Quayside.Build());
@@ -72,6 +102,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
             var id=Matrix4x4.identity;
             pigment=1;
             append(harbor,id); append(isles,id);append(windmill,Archipelago.MillPose(t));
+            foreach(var island in outer)append(island,id);
             pigment=2;
             append(palace,id);append(gardens,id);append(quay,id);append(petals,id);
             pigment=0;
@@ -178,12 +209,25 @@ namespace ShaderLabCourse.Showcase.TradeWind
             pass.SetFloat("_OnShore",0);
         }
 
-        public void RenderObjects(int index,MaterialPropertyBlock pass,CommandBuffer commands,Material ink)
+        public void RenderObjects(int index,MaterialPropertyBlock pass,CommandBuffer commands,Material ink,CoastVisibility views)
         {
             foreach(var piece in Items)
             {
-                pass.SetFloat("_OnShore",piece.Surface);
-                commands.DrawMesh(piece.Mesh,piece.Model,ink,0,index,pass);
+                var parts=Sections(piece.Mesh);
+                // Waterfalls, flying animals and cloth can move outside of
+                // their rest-pose bounds in inkWorld. Preserve the full sweep.
+                float padding=piece.Surface>=3?12:piece.Surface>0?2.6f:piece.Surface<0?2:6;
+                bool bound=false;
+                for(int j=0;j<parts.Length;j++)
+                {
+                    var part=parts[j];
+                    if(part.indexCount==0)continue;
+                    bool closed=(j&1)!=0 && parts.Length>1;
+                    Bounds box=CoastVisibility.Transform(part.bounds,piece.Model,padding);
+                    if(!views.Visible(box,index,part.indexCount/3,closed))continue;
+                    if(!bound){pass.SetFloat("_OnShore",piece.Surface);bound=true;}
+                    commands.DrawMesh(piece.Mesh,piece.Model,ink,j,views.Pass(index,closed),pass);
+                }
             }
             pass.SetFloat("_OnShore",0);
         }

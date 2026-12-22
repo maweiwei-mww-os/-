@@ -228,6 +228,7 @@ float4 wakeWash(float2 p,float along,float side,float m,float t)
     return float4(max(bow*1.26,bubbles+gain*churn*ribs*.22),max(bow,gain*(ridge+train*.43+churn)),disturbance);
 }
 
+#include "OuterCoast.hlsl"
 // Approximate bathymetry in chart coordinates. Terrace edges match the islands,
 // pier ends and the two support rocks of the shark arch.
 float shoreRange(float2 p)
@@ -250,12 +251,12 @@ float shoreRange(float2 p)
     coast=min(coast,max(abs(offset-14.9)-3.3,abs(p.y-38.)-3.9));
     coast=min(coast,max(abs(p.x+72.5)-12.2,abs(p.y-39.4)-1.8));
     float pier=abs(p.x+25.-23.*clamp(round((p.x+25.)/23.),-1.,1.));
-    return min(coast,max(pier-1.7,abs(p.y-39.)-10.));
+    return outerShore(p,min(coast,max(pier-1.7,abs(p.y-39.)-10.)));
 }
 
 float3 seaMarks(float3 col,float2 p,float m,float t)
 {
-    float edge=abs(length(p)-282.+m*3.+sin(t*2));
+    float edge=abs(length(p)-(max(285.,_OuterLimit)-3.)+m*3.+sin(t*2));
     col=lerp(col,float3(.86,.98,.98),1.-smoothstep(.3,1.1,edge));
     if(_Rescue.x>.5 || _Weft.w>.5) return col;
     float ringInk=0.;
@@ -474,7 +475,7 @@ float4 breakers(Stroke i):SV_Target
         slope+=.57*pool*(chop.xz+swell.xy*.33);
     }
     float3 n=normalize(float3(-slope.x,1.,-slope.y));
-    if(_Dive.x>.5 && dot(i.n,v)<0. && _Eye.y<2.3)
+    if(_Dive.x>.5 && _Eye.y<2.3 && (dot(i.n,v)<0. || (_Dive.y>.96 && _Eye.y<-.32)))
     {
         float3 ns=normalize(lerp(i.n,n,.79));
         float3 ceiling=submergedGlass(i.p,v,ns,span,chop,ripple,lace,wash.y+pool+drops);
@@ -494,6 +495,16 @@ float4 breakers(Stroke i):SV_Target
     // Approximate two trips through the water column. The cosines account
     // for the sun and view rays bending towards the normal at the interface.
     float coast=shoreRange(p);
+    // Turbulent fingers of white water gather on the outer shelves rather than
+    // tracing the collision disc. Leave the canal and quay break untouched.
+    float outerBreak=0.;
+    [branch] if(dot(p,p)>255.*255. && coast<19.)
+    {
+        float shoal=noise2(.19*p+.31*chop.xy);
+        float broken=noise2(.58*p+shoal*1.37+.36*ripple.xy);
+        outerBreak=(1.-smoothstep(8.,19.,coast))*smoothstep(.128,.81,.63*shoal+.37*broken);
+        coast+=(1.-smoothstep(9.,19.,coast))*(2.18+5.6*(shoal-.5)+2.61*(broken-.5));
+    }
     float sandbank=noise2(p*.067)+.39*noise2(p*.142+1.97);
     float shelf=max(.6,1.35+.39*coast+2.74*(sandbank-.68)+.69*i.p.y);
     float path=shelf*(1.34+rsqrt(.438+.562*ndv*ndv));
@@ -591,6 +602,7 @@ float4 breakers(Stroke i):SV_Target
     shore+=.56*gaussian((breaker-3.36)*1.92);
     float backwash=gaussian((breaker-2.+1.57*sin(.87*t+coast*.91+swell.z))*1.32);
     shore+=backwash*(.31+.39*storm)+.46*storm*(1.-smoothstep(1.,5.,coast));
+    shore*=1.-outerBreak*.79;
     // Thin aerated lips at the leading edge of a breaker. Interlocking patches
     // shear along the wind instead of painting a white disc over each summit.
     float crestMask=smoothstep(.38-.18*storm,.89-.18*storm,peak+.4*face+.41*chop.z);

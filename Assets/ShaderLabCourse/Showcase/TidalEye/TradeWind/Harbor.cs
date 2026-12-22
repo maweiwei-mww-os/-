@@ -101,7 +101,11 @@ namespace ShaderLabCourse.Showcase.TradeWind
             m.Box(P(-23,2.25f,58),P(84,6.72f,13),"C18A66",0,-.11f);
             m.Box(P(-23,5.65f,58),P(84.4f,.26f,13.4f),"E2BA85",0,-.11f);
             Block(m,-26,7.98f,73,54,6.78f,12,Wall);
-            int[] upper={2,3,1,4,2,2}, middle={2,4,2,0,1,3,4,2,3}, quay={2,3,2,0,2,3,1,2};
+            int[] upper={2,3,1,2,3,2}, middle={2,3,2,0,1,3,4,2,3}, quay={2,3,2,0,2,3,1,2};
+            // The warehouse projects over the walk, while the inn and the
+            // cloth merchant flank the stair in two small, recessed courts.
+            float[] frontage={7.22f,8.76f,7.48f,0,7.31f,8.27f,6.24f,8.88f};
+            float[] setback={2.53f,1.54f,3.19f,0,1.96f,3.36f,2.35f,1.89f};
             for(int i=0;i<6;i++)
             {
                 float x=-48+i*8.73f;
@@ -139,8 +143,8 @@ namespace ShaderLabCourse.Showcase.TradeWind
                     }
                     continue;
                 }
-                HarborHouses.Build(m,x,2.08f,45.77f+.66f*Cos(i*4.64f),7.89f+.72f*Sin(i*1.8f),7,quay[i],i,i%3!=1);
-                if(i==1 || i==4 || i==6) Pine(m,x+3.91f,2.1f,40.74f,5.38f+.72f*Cos(i));
+                HarborHouses.Build(m,x,2.08f,43.74f+setback[i],frontage[i],7,quay[i],i,i==0 || i==2 || i==6);
+                if(i==1 || i==4 || i==6) Pine(m,x+4.28f,2.1f,40.74f,5.43f+.72f*Cos(i));
             }
             for(int i=0;i<17;i++)
             {

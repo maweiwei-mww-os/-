@@ -11,8 +11,10 @@ namespace ShaderLabCourse.Showcase.TradeWind
         // progressively coarsen as waveVert filters out short geometric waves.
         public static Mesh Ocean()
         {
-            // Keep the spray and ocean in one draw and below the 16-bit limit.
+            // Preserve the exact same wave samples and shared grid edges.
+            // Group the indices alone, leaving the spray in its own last range.
             const int n=240,grid=49,sheet=(n+1)*(n+1),spray=grid*grid*3;
+            const int side=4, span=n/side, segment=span*span*6;
             var v=new V[sheet+spray];
             var tags=new Vector2[v.Length];
             int[] index=new int[6*n*n+spray];
@@ -22,12 +24,13 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 float u=2f*i/n-1f,u2=u*u,u4=u2*u2,u8=u4*u4;
                 edge[i]=u*(30+28*u2+26*u4+68*u8+413*u8*u8*u4);
             }
-            for(int i=0,k=0;i<=n;i++)
+            for(int i=0;i<=n;i++)
             for(int j=0;j<=n;j++)
             {
                 int t=i*(n+1)+j;
                 v[t]=new V(edge[i],0,edge[j]);
                 if(i==n || j==n)continue;
+                int k=(i/span*side+j/span)*segment+(i%span*span+j%span)*6;
                 index[k++]=t; index[k++]=t+1; index[k++]=t+n+1;
                 index[k++]=t+n+1; index[k++]=t+1; index[k++]=t+n+2;
             }
@@ -41,7 +44,10 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 index[6*n*n+i]=sheet+i;
             }
             var mesh=new Mesh{name="Wind sea",hideFlags=HideFlags.HideAndDontSave,indexFormat=IndexFormat.UInt16};
-            mesh.vertices=v;mesh.uv=tags;mesh.triangles=index;mesh.UploadMeshData(true);
+            mesh.vertices=v;mesh.uv=tags;mesh.subMeshCount=side*side+1;
+            for(int i=0;i<side*side;i++)mesh.SetTriangles(index,i*segment,segment,i,true);
+            mesh.SetTriangles(index,6*n*n,spray,side*side,true);
+            mesh.UploadMeshData(true);
             return mesh;
         }
         public static Mesh Gull()

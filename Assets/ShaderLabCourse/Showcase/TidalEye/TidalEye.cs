@@ -30,12 +30,14 @@ namespace ShaderLabCourse.Showcase
         Mesh quad;
         RenderTexture page,reflection,shadows,veil,scratch;
         RenderTexture waterColour,harborShade;
+        readonly CoastVisibility views=new CoastVisibility();
         ReefWorld reef;
         MaterialPropertyBlock uniforms,pass,filter;
         MeshRenderer canvas;
         Texture2D noise;
         CommandBuffer cmd;
         GalleryFlight flight;
+        int coastView;
         GalleryWorld world;
         GallerySky atmosphere;
         SailingSession session;
@@ -147,6 +149,13 @@ namespace ShaderLabCourse.Showcase
                 if(Input.GetKeyDown(KeyCode.N)){ToggleCloudView();return;}
             }
             if(!touring && UpdateDawn(dt))return;
+            if(watch==Watch.None && Input.GetKeyDown(KeyCode.F10) && (touring || session.CanTour))
+            {
+                if(!touring)SwitchCamera();
+                flight.CoastView(coastView++);
+                Draw(clock,view.aspect,0,true,true);
+                return;
+            }
             if((Input.GetKeyDown(KeyCode.F9) && (touring || session.CanTour)) || (touring && Input.GetKeyDown(KeyCode.Escape)))
             {
                 SwitchCamera();
@@ -262,10 +271,14 @@ namespace ShaderLabCourse.Showcase
             float step=span/1024;
             lightCoord.x=Round(lightCoord.x/step)*step;lightCoord.y=Round(lightCoord.y/step)*step;
             V pivot=lightLook*lightCoord;
-            var lightVP=MakeVP(Matrix4x4.Ortho(-span,span,-span,span,.1f,455),pivot+sun*225,lightLook);
+            var lightProjection=Matrix4x4.Ortho(-span,span,-span,span,.1f,455);
+            var lightVP=MakeVP(lightProjection,pivot+sun*225,lightLook);
+            views.Set(projection*CoastVisibility.CameraSpace(eye,aim),
+                lightProjection*CoastVisibility.CameraSpace(pivot+sun*225,lightLook));
             var id=Matrix4x4.identity;
             void Common(MaterialPropertyBlock target)
             {
+                Archipelago.BindOuter(target);
                 atmosphere.Apply(target);
                 if(WatchingSong)song.Bind(target);
                 else target.SetVector("_Song",Vector4.zero);
@@ -327,7 +340,7 @@ namespace ShaderLabCourse.Showcase
                     cmd.ClearRenderTarget(true,true,SystemInfo.usesReversedZBuffer?Color.black:Color.white);
                     pass.SetMatrix("_LightFilm",harborVP);
                     pass.SetFloat("_OnShore",1);
-                    cmd.DrawMesh(world.HarborMesh,id,sky,0,0,pass);
+                    world.BakeHarbor(cmd,sky,pass);
                     pass.SetMatrix("_LightFilm",lightVP);
                     pass.SetFloat("_OnShore",0);
                 }
@@ -338,23 +351,27 @@ namespace ShaderLabCourse.Showcase
             void Solids(int index)
             {
                 if(inside)world.RenderRoom(stage,index,pass,cmd,sky);
-                else world.RenderObjects(index,pass,cmd,sky);
+                else world.RenderObjects(index,pass,cmd,sky,views);
                 song?.DrawBody(cmd,sky,pass,index);
             }
             cmd.SetRenderTarget(shadows);
             cmd.ClearRenderTarget(true,true,SystemInfo.usesReversedZBuffer?Color.black:Color.white);
             Solids(0);
-            if(reefVisible && eye.y<10)reef.Garden(cmd,sky,pass,eye,look,19);
+            if(reefVisible && eye.y<10)reef.Garden(cmd,sky,pass,eye,sun,19,views);
             pass.SetTexture("_Shade",shadows);
             cmd.SetRenderTarget(reflection);cmd.ClearRenderTarget(true,true,Color.clear);
-            Solids(1);pass.SetTexture("_Mirror",reflection);
+            // Fully submerged viewers sample the transmitted scene, not the mirror.
+            if(!submerged || views.Unculled)Solids(1);
+            pass.SetTexture("_Mirror",reflection);
             cmd.SetRenderTarget(page);cmd.ClearRenderTarget(true,true,Color.black);
-            if(!inside)Stamp(quad,id,2);
             Solids(3);
+            if(reefVisible)reef.Render(cmd,sky,pass,eye,views);
+            // Resolve the sky only on uncovered pixels. It must still precede
+            // translucent bells and the refraction copy.
+            if(!inside)Stamp(quad,id,2);
             if(reefVisible)
             {
-                reef.Render(cmd,sky,pass,eye,look);
-                if(!submerged)reef.Bells(cmd,sky,pass,eye,look,wind.x);
+                if(!submerged)reef.Bells(cmd,sky,pass,eye,look,wind.x,views);
                 // Keep the solid depth attachment. Only copy the colour and signed range.
                 cmd.CopyTexture(page,0,0,waterColour,0,0);
                 pass.SetTexture("_Below",waterColour);
@@ -364,7 +381,8 @@ namespace ShaderLabCourse.Showcase
             // the boat in close tracking shots; the sampling stays in world space.
             V centre=new V(eye.x,0,eye.z);V hull=new V(world.Vessel.x,0,world.Vessel.y);
             centre=V.Lerp(centre,hull,.57f*(1-SmoothStep(0,1,InverseLerp(24,90,V.Distance(centre,hull)))));
-            Stamp(world.Sea,inside?id:Matrix4x4.Translate(centre),4);
+            world.RenderSea(inside?id:Matrix4x4.Translate(centre),pass,cmd,sky,views,
+                !inside && atmosphere.Squall.x>=.31f);
             if(!inside && world.Wind.y>.05f && wet<.98f)Stamp(world.Spray,world.Wash,3);
             if(reefVisible && eye.y<1.3f)reef.Air(cmd,sky,pass);
             song?.Spray(cmd,sky,pass);
@@ -411,7 +429,7 @@ namespace ShaderLabCourse.Showcase
                 if(submerged)
                 {
                     cmd.SetRenderTarget(waterColour,page);
-                    reef.Bells(cmd,sky,pass,eye,look,wind.x);
+                    reef.Bells(cmd,sky,pass,eye,look,wind.x,views);
                 }
                 finalPlate=waterColour;
             }

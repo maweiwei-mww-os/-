@@ -131,9 +131,14 @@ namespace ShaderLabCourse.Showcase.TradeWind
             var r=v.Rescue;
             bool escort=r.Phase==RescueStep.Home;
             ShadeCorners();
-            ChapterMark(0,0,route.Seeking?"回 声 海 湾":r.Won?"鲸 歌 湾":escort?"引 鲸 归 港":"回 声 海 湾",false);
+            string place=route.Seeking?"回 声 海 湾":r.Won?"鲸 歌 湾":escort?"引 鲸 归 港":"回 声 海 湾";
+            bool offshore=!escort && v.Position.sqrMagnitude>275*275;
+            float gap=0;
+            if(offshore)place=Archipelago.NearbyGroup(v.Position,out gap);
+            ChapterMark(0,0,place,false);
             string nav=r.Won?"幼鲸已归群  ·  自由航行":!r.Located?"等待海面回应":Bearing(v);
             if(route.Seeking)nav=PortName(route)+"    "+RoundToInt(Vector2.Distance(v.Position,route.Gate))+" m     "+Course(v,route.Gate);
+            if(offshore)nav="距最近岛岸   "+RoundToInt(gap)+" m     ·     M  海图";
             Text(184,135,nav,19,Mint,body,TextAnchor.MiddleLeft);
             var rect=TideOverlay.Area(TideAction.Weather,width,height,true);
             float f=Hover(TideAction.Weather,rect);
@@ -162,6 +167,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 escort?"避开涡心，护送幼鲸进入灯塔旁的金色水域":
                 !r.Located?"按 E 寻找幼鲸    ·    M 海图":r.Won?"T  切换光照     Y  天气     H  隐藏界面":"跟着蓝光靠近幼鲸    ·    空格借风";
             if(route.Seeking)tip="A D 掌舵    S 收帆    V 下潜    E 引鲸    M 选章    F9 观景";
+            if(offshore && v.AtEdge)tip="已到外海边缘，转舵返航    ·    M  海图    R  回港";
             tip+="    O 望港    J 夜航鲸歌    N 观云    B 逐日裂谷";
             Text(width*.5f,height-25,tip,18,Cream);
             if(!route.Seeking && r.NoticeLeft>0)Caption(r.Notice,66,true);

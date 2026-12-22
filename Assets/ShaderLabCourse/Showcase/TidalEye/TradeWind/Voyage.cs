@@ -6,7 +6,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
     // Chart coordinates are east and north in metres (Unity XZ).
     internal sealed class Voyage
     {
-        public const float Limit = 285;
+        public const float Limit = 570;
         public readonly SeaWeather Weather=new SeaWeather();
         public readonly Lifeline Rescue;
         public static readonly string[] Names = { "灯塔湾", "鲨牙拱门", "翠瀑岛", "风车岬", "熔岩海角" };

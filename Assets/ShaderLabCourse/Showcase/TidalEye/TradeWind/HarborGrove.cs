@@ -9,8 +9,8 @@ namespace ShaderLabCourse.Showcase.TradeWind
         const float Wind = -.8f, FixedLeaf = -.14f;
         const string Bark = "734C39", Shade = "204C43";
         static readonly V Up = V.up, Sea = V.back;
-        static readonly string[] Olive = { "537B45", "426E48", "668747", "709148", "497747" };
-        static readonly string[] Tips = { "90A852", "80A154", "A3B454", "9AAB51", "91AC60" };
+        static readonly string[] Olive = { "3C714F", "2F6351", "537848", "46794B", "386A4D" };
+        static readonly string[] Tips = { "679452", "628C56", "77974F", "759956", "709456" };
 
         static V Radial(float a) => new V(Cos(a), 0, Sin(a));
 
@@ -18,7 +18,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
         // share their root vertices with the canopy even under wind shear.
         public static void Cypress(InkMesh m, float x, float y, float z, float h)
         {
-            const int sides = 11, levels = 13;
+            const int sides = 8, levels = 11;
             var root = new V(x,y,z);
             float phase = .97f*x + .39f*z;
             float width = h*(.091f + .015f*Sin(phase));
@@ -42,7 +42,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 string tone=j<2?Shade:j>9?"48774D":k%3==0?"265742":"31664B";
                 if(j<levels-1)m.Tri(a,b,c,tone,Wind);
                 if(j>0)m.Tri(a,c,d,tone,Wind);
-                if(j==0||j>=levels-1||(k+j)%2==0)continue;
+                if(j==0||j>=levels-1||(k+j)%3!=0)continue;
                 V lean=Radial(phase+(k+.5f)*2*PI/sides);
                 float s=width*(1-j*.044f);
                 V bud=(a+d)*.5f+s*lean*.38f;
@@ -60,14 +60,14 @@ namespace ShaderLabCourse.Showcase.TradeWind
         // olive-lit crown. All three bands use the same outline in plan.
         static void Bough(InkMesh m,V origin,float radius,float height,float phase,int pigment)
         {
-            const int sides=12;
+            const int sides=9;
             V Edge(int k,float scale,float lift)
             {
                 float a=k*2*PI/sides+phase;
-                float spread=1+.145f*Sin(3*a+phase)+.092f*Sin(5*a);
+                float spread=1+.224f*Sin(3*a+phase)+.128f*Sin(5*a);
                 V offset=Radial(a)*radius*scale*spread;
                 offset.z*=.83f;
-                offset.y=height*(lift+.127f*Cos(4*a-phase)+.15f*Sin(a));
+                offset.y=height*(lift+.21f*Cos(4*a-phase)+.18f*Sin(a));
                 return origin+offset;
             }
             for(int k=0;k<sides;k++)
@@ -95,7 +95,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
         {
             V root=new V(x,y,z);
             float phase=x*.87f+z*.32f;
-            float spread=h*Lerp(.74f,1,InverseLerp(5.4f,9,h));
+            float spread=h*Lerp(.85f,1,InverseLerp(5.4f,9,h));
             V elbow=root+h*(Up*.35f+V.right*.047f*Cos(phase));
             V fork=elbow+h*(Up*.22f+V.left*.059f);
             V leader=fork+h*(Up*.291f+V.left*.064f);
@@ -106,11 +106,11 @@ namespace ShaderLabCourse.Showcase.TradeWind
             {
                 V outward=Radial(phase+i*2*PI/5);
                 V hub=fork+outward*(spread*(.293f+.059f*Sin(2*i+phase)))+
-                      h*(Up*(.155f+.072f*Cos(4*i+phase))+V.left*.058f);
+                      h*(Up*(.174f+.107f*Cos(4*i+phase))+V.left*.058f);
                 V knot=V.Lerp(fork,hub,.62f)-Up*h*.046f;
                 m.Rod(fork,knot,.019f*h,Bark,4,.013f*h);
                 m.Rod(knot,hub,.014f*h,Bark,4,.007f*h);
-                Bough(m,hub,spread*(.253f+.04f*Sin(i+phase)),h*.135f,phase+i,i);
+                Bough(m,hub,spread*(.253f+.064f*Sin(i+phase)),h*.171f,phase+i,i);
             }
             Bough(m,leader,spread*.33f,h*.15f,phase,2);
         }
@@ -135,7 +135,6 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 for(int k=0;k<6;k++)
                 {
                     V a=Pt(k),b=Pt((k+1)%6);
-                    m.Tri(centre-front*.04f,a,b,Shade,FixedLeaf);
                     m.Tri(a,bud,b,k%2==0?"367246":"56883E",FixedLeaf);
                     if(k%2==0)
                     {

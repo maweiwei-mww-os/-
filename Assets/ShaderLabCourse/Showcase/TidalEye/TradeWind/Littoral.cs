@@ -100,7 +100,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
             }
             Grove(86,16.76f,50,6.5f,5);
             Grove(114,20.73f,53,5.2f,5);
-            Growth=own(m.Bake("Tidal gardens / trumpet lilies"));
+            Growth=own(m.Bake("Tidal gardens / trumpet lilies",true));
             m=new InkMesh();
             Fan(m,V.zero,.89f,1.04f);Fan(m,new V(.77f,-.24f,.23f),.56f,4);
             petals=own(m.Bake("Drifting lanterns"));

@@ -9,7 +9,7 @@ float harborCover(float3 p,float3 n)
     float2 uv=filmUV(v);
     float fade=1.-smoothstep(.46,.495,max(abs(uv.x-.5),abs(uv.y-.5)));
     float sum=0.;
-    [unroll] for(int k=0;k<7;k++)
+    [unroll] for(int k=0;k<5;k++)
     {
         float a=k*2.39996;
         float2 st=uv+float2(cos(a),sin(a))*sqrt(float(k))*float2(.00051,.00061);
@@ -19,7 +19,7 @@ float harborCover(float3 p,float3 n)
         #endif
         sum+=smoothstep(.00044,.0019,delta);
     }
-    return fade*sum/7.;
+    return fade*sum*.2;
 }
 
 // Material IDs are carried in the original mesh's UV.x. In the bay these
@@ -35,13 +35,16 @@ float3 harborWindow(float3 p,float2 uv,float rim)
     // reveal, while the deeper, lower half catches light from the quay.
     float room=noise2(float2(uv.x*.67,p.y*.29)+1.47);
     float glint=.5+.5*sin(6.*uv.x+1.34*p.y+.21*sin(p.y*8.));
-    float3 sea=lerp(float3(.079,.166,.201),float3(.269,.503,.545),rim*rim+glint*.24);
+    float reflectedSky=.58*smoothstep(.24,.69,noise2(float2(uv.x*.19+p.y*.164,p.y*1.58)));
+    float curtains=smoothstep(.61,.94,noise2(float2(uv.x*6.9,p.y*.147)));
+    float3 sea=lerp(float3(.065,.134,.177),float3(.295,.479,.519),saturate(rim*rim+reflectedSky+glint*.11));
+    sea+=float3(.237,.175,.108)*curtains;
     float lantern=smoothstep(.335,.579,room+.09*noise2(float2(uv.x*5.,.041*p.y)));
     float pulse=harbourPulse(p);
     float light=saturate(.86*_Vista.x+.47*_Wind.w+.23*_Squall.x+.6*pulse);
     float amber=.51+.34*room+.11*glint+.034*sin(_Wind.x*1.79+p.x);
     float3 wick=float3(1.29,.673,.195)*amber+float3(.28,.216,.12)*room;
-    return lerp(sea*(1.-.58*_Vista.x),wick,light*lantern);
+    return lerp(sea*(1.-.58*_Vista.x),wick*(1.-.52*curtains),light*lantern);
 }
 
 float3 harborFinish(Stroke i,float3 n,float key,float lit,float rim,float depth)
@@ -96,8 +99,11 @@ float3 harborFinish(Stroke i,float3 n,float key,float lit,float rim,float depth)
     else if(mat==14. || mat==80.)
     {
         // Sunlit leaf tips and the cooler inside of the crown.
-        tint=lerp(float3(.694,.816,.837),float3(1.35,1.15,.84),saturate(n.y*.61+.39+.37*noise));
-        relief=.87+.26*fine+.12*rim;
+        float leaves=noise2(uv*float2(8.,12.)+.76*fine);
+        float bunch=smoothstep(.23,.77,.26*noise+.49*fine+.25*leaves);
+        tint=lerp(float3(.53,.767,.823),float3(1.17,1.064,.86),saturate(n.y*.29+.27+.58*bunch));
+        relief=.81+.37*bunch+.11*rim;
+        if(mat==80.)base+=float3(.158,.156,.079)*smoothstep(.57,.86,leaves)*bunch;
     }
     else if(mat==15.)
     {
@@ -128,7 +134,7 @@ float3 harborFinish(Stroke i,float3 n,float key,float lit,float rim,float depth)
     float3 color=lerp(bounce,sunlight,lit);
     float cover=harborCover(p,n);
     float lightFromBay=saturate(dot(n,float3(-.44,.74,-.52)));
-    color*=lerp(float3(.638,.69,.772),float3(1.083,1.036,.983),1.-cover);
+    color*=lerp(float3(.504,.59,.707),float3(1.041,1.025,.977),1.-cover);
     color+=float3(.063,.038,.009)*lightFromBay*(1.-cover);
     color+=_Wind.w*float3(.137,.044,.006)*base*(.22+.78*exposure);
     float3 moon=base*float3(.31,.414,.62)*(.63+.47*exposure)+float3(.008,.028,.068);

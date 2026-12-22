@@ -30,9 +30,9 @@ Shader "Hidden/ShaderLabCourse/TidalEye/Firmament"
         Pass
         {
             Name "Cumulus"
-            ZTest Always ZWrite Off
+            ZTest LEqual ZWrite Off
             HLSLPROGRAM
-            #pragma vertex skyVert
+            #pragma vertex horizonVert
             #pragma fragment firmament
             ENDHLSL
         }
@@ -336,6 +336,34 @@ Shader "Hidden/ShaderLabCourse/TidalEye/Firmament"
             #include "TradeWind/BellGarden.hlsl"
             #pragma vertex bellPetal
             #pragma fragment bellRose
+            ENDHLSL
+        }
+        // Closed primitives only. The planar mirror changes handedness.
+        Pass
+        {
+            Name "Solid / sunlight"
+            Cull Back ZTest LEqual ZWrite On
+            HLSLPROGRAM
+            #pragma vertex sunVert
+            #pragma fragment sunFrag
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Solid / water reflection"
+            Cull Front ZTest LEqual ZWrite On
+            HLSLPROGRAM
+            #pragma vertex mirrorVert
+            #pragma fragment glass
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Solid / camera"
+            Cull Back ZTest LEqual ZWrite On
+            HLSLPROGRAM
+            #pragma vertex inkVert
+            #pragma fragment pigment
             ENDHLSL
         }
     }

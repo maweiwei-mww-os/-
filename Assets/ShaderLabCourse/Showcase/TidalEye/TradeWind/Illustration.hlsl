@@ -169,7 +169,7 @@ float3 inkWorld(InputV a)
 Stroke inkVert(InputV a)
 {
     Stroke o;
-    o.kind=a.wind.x;
+    o.kind=_OnShore<-.5 && a.wind.y>=4.?a.wind.y:a.wind.x;
     o.p=inkWorld(a);
     o.pos=mul(_Film,float4(o.p,1));
     o.n=a.wind.x>9 && _OnShore<3.5?float3(0,1,0):mul((float3x3)unity_ObjectToWorld,a.n);
@@ -230,6 +230,7 @@ float harbourPulse(float3 p)
     return _EventWave.w*smoothstep(-3.,4.,lag)*(1.-smoothstep(4.,39.,lag))*step(0.,_EventWave.z);
 }
 #include "HarborSurface.hlsl"
+#include "CoastalRock.hlsl"
 float3 portGlass(float3 c,float3 p,float rim)
 {
     // A coloured upper pane reflects the sky, with an independently lit
@@ -406,6 +407,21 @@ float4 pigment(Stroke i):SV_Target
     if(_OnShore>.5 && _OnShore<1.5 && isHarborMaterial(i.kind))
         c=harborFinish(i,n,key,lit,rim,depth);
     else if(_OnShore>.5 && _OnShore<2.5)c=citySurface(c,i,n,rim,depth);
+    if(_OnShore>.5 && _OnShore<1.5 && i.kind<=-.395 && i.kind>=-.595)
+        c=coastalFinish(c,i,n,depth);
+    // The panel coordinate belongs to the cut fabric, so the hems never
+    // slide when the hull pitches or the sail takes up the wind.
+    [branch] if(_OnShore<-.5 && i.kind>=4. && i.kind<=5.)
+    {
+        float panel=(i.kind-4.)*10.;
+        float footprint=max(.002,fwidth(panel));
+        float hem=1.-smoothstep(.009,.024+footprint,abs(frac(panel+.5)-.5));
+        float fold=sin(panel*6.283185+.45)*.5+.5;
+        float through=saturate(-key)*(.96-.64*_Squall.x);
+        float thread=sin(panel*131.95)*(1.-smoothstep(.007,.023,footprint));
+        c*=1.+(.052*fold-.014+.036*thread-.18*hem)*(1.-smoothstep(.14,.47,footprint));
+        c+=base*float3(.43,.31,.18)*through*(1.-night);
+    }
     c*=lerp(.78,1.,smoothstep(-.04,.41,i.p.y));
     c=weatheredPigment(c,i.p,n,rim,depth);
     if(abs(i.kind+1.5)<.01)
@@ -499,6 +515,12 @@ Canvas skyVert(float2 uv:TEXCOORD0)
     o.uv=uv;
     return o;
 }
+Canvas horizonVert(float2 uv:TEXCOORD0)
+{
+    Canvas o=skyVert(uv);
+    o.pos.z=UNITY_RAW_FAR_CLIP_VALUE;
+    return o;
+}
 // The sky's features are parameterised on a sphere. There is no texture
 // wrap at north; only the near cloud banks have camera parallax.
 float billow(float2 v)
@@ -521,28 +543,33 @@ float starPlate(float2 p,float threshold,float radius)
     return step(threshold,id)*sparkle*exp2(-distance2/(diam*diam));
 }
 #include "NightLight.hlsl"
-float3 nightDome(float3 ray,float3 disk,float radius,float2 tangent,float az)
+float3 nightDome(float3 ray,float radius,float2 tangent)
 {
     float y=ray.y;
-    float3 night=lerp(float3(.129,.328,.448),float3(.055,.092,.242),smoothstep(-.017,.431,y));
-    night=lerp(night,float3(.032,.034,.126),smoothstep(.34,.93,y));
+    float3 night=lerp(float3(.178,.273,.41),float3(.053,.094,.205),smoothstep(-.017,.431,y));
+    night=lerp(night,float3(.018,.032,.093),smoothstep(.34,.93,y));
     float2 starUV=ray.xz/(1.+max(y,0.));
     float dust=noise2(starUV*8.3)+.34*noise2(starUV*19.)+.12*noise2(starUV*42.);
     float arch=dot(ray,float3(.36,.89,-.275))-.43;
     float nursery=exp2(-abs(arch+.083*(dust-.54))*10.43);
-    night+=float3(.186,.086,.247)*smoothstep(.39,1.16,dust)*nursery;
+    night+=float3(.066,.075,.117)*smoothstep(.39,1.16,dust)*nursery;
     float stars=starPlate(starUV*71.,.911,.044);
     stars+=.62*starPlate(starUV*138.,.87,.088)*(.32+nursery);
     night+=stars*smoothstep(.087,.258,y)*float3(.82,.925,1.);
-    // Translucent curtains with a thin illuminated lower edge.
-    float ripple=sin(az*3.+_Wind.x*.14)*.044+sin(az*7.-_Wind.x*.095)*.026;
-    float height=y-.229-ripple;
-    float shafts=noise2(starUV*31.+float2(.062*_Wind.x,0.));
-    float flick=noise2(starUV*94.+float2(.127*_Wind.x,0.));
-    float curtain=smoothstep(-.031,.037,height)*(1.-smoothstep(.05,.291,height));
-    float3 turquoise=lerp(float3(.018,.612,.493),float3(.157,.25,.523),smoothstep(.047,.189,height));
-    night+=turquoise*(curtain+.27*gaussian((height-.018)*44.))*(.14+.57*shafts+.18*flick);
-    return night+float3(.059,.132,.155)*exp2(-radius*5.3);
+    // The ordinary harbour has a moonlit sky. The polar curtains are reserved
+    // for the whale passage, where the same light also appears in the sea.
+    float limb=radius/.04;
+    night+=float3(.117,.167,.258)*exp2(-.43*limb)+float3(.343,.326,.266)*exp2(-1.21*limb);
+    [branch] if(limb<1.07)
+    {
+        float2 uv=tangent/.04;
+        float relief=noise2(uv*3.75+1.9)+.28*noise2(uv*11.4+3.47);
+        float maria=smoothstep(.51,.98,relief);
+        float3 moon=lerp(float3(1.14,1.071,.897),float3(.837,.858,.886),maria);
+        moon*=1.-.138*pow(saturate(limb),4.);
+        night=lerp(night,moon,1.-smoothstep(.957,1.038,limb));
+    }
+    return night;
 }
 
 float3 headlands(float3 sky,float3 ray,float3 mist)
@@ -591,26 +618,27 @@ float4 firmament(Canvas i):SV_Target
     float lightward=saturate(dot(ray,sunRay));
     float3 east=normalize(float3(sunRay.z,0.,-sunRay.x));
     float2 tangent=float2(dot(ray,east),dot(ray,cross(sunRay,east)));
-    float3 low=lerp(float3(.624,.821,.873),float3(.869,.427,.347),d);
-    float3 high=lerp(float3(.082,.485,.756),float3(.245,.147,.417),d);
+    float3 low=lerp(float3(.639,.819,.884),float3(.93,.557,.395),d);
+    float3 high=lerp(float3(.114,.434,.719),float3(.244,.246,.455),d);
     float3 sky=lerp(low,high,smoothstep(-.038,.516,y));
     sky=lerp(sky,float3(.043,.202,.422),smoothstep(.41,1.,y)*.65);
-    float warm=exp2(-radius*3.2);
+    float warm=exp2(-radius*4.);
     sky=lerp(sky,lerp(float3(.996,.805,.573),float3(1.,.558,.239),d),warm);
     float2 v=tradeCirrus(ray);
     float wisps=noise2(v*float2(2.,17.)+_Wind.x*.013)+.28*noise2(v*float2(5.,79.)+_Wind.x*.043);
     float3 puff=lerp(float3(.963,.91,.79),float3(.979,.578,.323),d);
     sky=lerp(sky,puff,smoothstep(.809,1.098,wisps)*(_CloudBand.y>0.?.15:.56)*smoothstep(.094,.26,y));
-    sky+=float3(.47,.279,.133)*exp2(-radius*11.);
+    sky+=float3(.386,.217,.096)*exp2(-radius*13.);
     // The solar disc sits behind translucent cirrus and opaque cumulus.
-    float sunSize=.055+.016*d;
+    float sunSize=.038+.013*d;
     float corona=1.-smoothstep(sunSize*.91,sunSize*1.08,radius);
     float3 sun=lerp(float3(1.16,1.074,.856),float3(1.126,.806,.388),d);
     sky=lerp(sky,sun,corona);
     [branch] if(_Song.x>.5)sky=moonrise(ray,radius,tangent);
-    else if(night>.001)sky=lerp(sky,nightDome(ray,sunRay,radius,tangent,atan2(ray.x,ray.z)),night);
+    else if(night>.001)sky=lerp(sky,nightDome(ray,radius,tangent),night);
 
-    float cover=billow(v)-.194*smoothstep(.4,.94,y);
+    float cover=0.;
+    [branch] if(_CloudBand.y<=0.)cover=billow(v)-.194*smoothstep(.4,.94,y);
     float coverage=smoothstep(.502,.527,cover)*smoothstep(.029,.126,y);
     [branch] if(_CloudBand.y>0.)
     {

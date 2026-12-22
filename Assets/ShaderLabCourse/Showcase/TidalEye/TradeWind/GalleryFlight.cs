@@ -104,6 +104,19 @@ namespace ShaderLabCourse.Showcase.TradeWind
             else if(index==1)Place(new V(-82,124,-156),14,-3,66);
             else Place(new V(-82,191,-110),-17,11,66);
         }
+        public void CoastView(int index)
+        {
+            V pos,aim;
+            switch(index%4)
+            {
+                case 0: pos=new V(-300,19,43);aim=new V(-370,31,-111);break;
+                case 1: pos=new V(290,23,110);aim=new V(362,33,262);break;
+                case 2: pos=new V(-236,39,259);aim=new V(-132,42,401);break;
+                default: pos=new V(75,79,-177);aim=new V(-16,6,47);break;
+            }
+            var forward=(aim-pos).normalized;
+            Place(pos,Atan2(forward.x,forward.z)*Rad2Deg,-Asin(forward.y)*Rad2Deg,46);
+        }
         public void PointerEvent(Event e)
         {
             if(e.button>1)return;
@@ -164,7 +177,9 @@ namespace ShaderLabCourse.Showcase.TradeWind
             float speed=Input.GetKey(KeyCode.LeftShift)?43:Input.GetKey(KeyCode.LeftControl)?3:13;
             if(clouds)speed*=1.74f;
             var p=Eye+V.ClampMagnitude(Look*new V(x,0,z)+V.up*y,1)*dt*speed;
-            Eye=new V(Clamp(p.x,-290,287),Clamp(p.y,2.15f,clouds?241:179),Clamp(p.z,-263,285));
+            // Keep free observation in step with the larger sailing chart.
+            float range=Voyage.Limit+35;
+            Eye=new V(Clamp(p.x,-range,range),Clamp(p.y,2.15f,clouds?241:179),Clamp(p.z,-range,range));
         }
         public void Follow(V eye,V aim,float lens)
         {

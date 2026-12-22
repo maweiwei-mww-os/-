@@ -12,7 +12,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
                     Shutter=-.16f,Pane=-.17f,Shade=-.18f,Canvas=-.19f;
         const string Cream="F6DDB2", Sand="DAAC83", ShadeStone="99674C",
                      Timber="774533", Dark="393039", Rail="334144", Sea="287674";
-        static readonly string[] Wash={"EFA578","F7D594","D47752","F2BB89","F5DEB6","D98062","E6AE5B","B3C4AA","EDB07B","F4DAB7"};
+        static readonly string[] Wash={"EAB074","D8D7B8","BF614B","F2BB89","F6D69A","80ACA0","D59A68","D58258","EDB07B","F4DAB7"};
         static readonly string[] Paint={"357471","226965","466361","2E6576","395767","49867A"};
         static readonly string[] Tile={"C85C37","B85030","D37746","9B432B","B96242","CA693E"};
         static readonly V X=V.right,Y=V.up,F=V.back;
@@ -40,7 +40,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
                     m.Tri(A(k,rx,.058f),A(k+1,rx,.058f),P(0,lintel,.058f),"283F4D",Pane);
                     m.Quad(A(k,rx,.09f),A(k+1,rx,.09f),A(k+1,rx+.15f,.09f),A(k,rx+.15f,.09f),Cream,Stone);
                     if(k==3 || k==5 || k==7)
-                        m.Rod(P(0,lintel,.08f),A(k,rx,.08f),.023f,Sand,4);
+                        m.Rod(P(0,lintel,.08f),A(k,rx,.08f),.023f,Sand,3);
                 }
                 m.Box(P(0,lintel+rx+.055f,.12f),new V(.19f,.26f,.21f),Cream,yaw,Stone);
             }
@@ -179,8 +179,15 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 }
                 for(int i=-4;i<=4;i++)
                     m.Box(p+X*i*.599f+Y*2.995f,new V(.125f,.14f,3.98f),Timber,0,Wood);
-                for(int i=-1;i<=1;i++)
-                    HarborGrove.Vine(m,p+Y*3.12f+X*i*1.66f+F*1.76f,2.11f,.72f+.36f*Cos(i+id),i+id);
+                // Folded linen shade over the seaward half of the roof garden.
+                for(int i=-4;i<=2;i++)
+                {
+                    V a=p+Y*3.094f+X*i*.599f-F*1.89f;
+                    V u=X*.599f,drape=Y*.119f,v=F*3.81f;
+                    m.Quad(a,a+v,a+v+u*.5f-drape,a+u*.5f-drape,"F6E4BF",Canvas);
+                    m.Quad(a+u*.5f-drape,a+v+u*.5f-drape,a+v+u,a+u,"DFC091",Canvas);
+                }
+                HarborGrove.Vine(m,p+Y*3.13f+X*1.49f+F*1.93f,2.81f,1.21f,id);
                 HarborGrove.Vine(m,p+Y*1.02f-X*.78f+F*(d-.12f),3.29f,1.45f,id+2);
                 return;
             }
@@ -190,7 +197,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
             float hip=gable?0:Min(w*.73f,1.54f+.89f*Cos(id*2.3f));
             float height=(gable?2.47f:1.99f)+.43f*Sin(id*1.99f);
             V ridge=p+Y*height;
-            string tile=Tile[id%Tile.Length];
+            string tile=id==1 || id==18 ? "4B7372" : Tile[id%Tile.Length];
             for(int s=-1;s<=1;s+=2)
             {
                 V e=p+across*(d*s),peak=ridge+along*(w-hip)*s;
@@ -225,11 +232,44 @@ namespace ShaderLabCourse.Showcase.TradeWind
             }
         }
 
+        // The shipwright's gallery wraps around two bevelled corners. The
+        // supporting knees and the copper drip edge make the depth legible.
+        static void BayWindow(InkMesh m,V p,float w)
+        {
+            float half=w*.5f;
+            V Edge(int i)
+            {
+                if(i==0 || i==7)return p+X*(i==0?-half:half);
+                return p+X*((i-3.5f)*.4f*(half-.73f))+F*1.03f;
+            }
+            for(int i=0;i<7;i++)
+            {
+                V a=Edge(i),b=Edge(i+1);
+                void Strip(float lo,float hi,string pigment,float tag)
+                    =>m.Quad(a+Y*lo,b+Y*lo,b+Y*hi,a+Y*hi,pigment,tag);
+                Strip(.08f,.62f,"275B58",Wood);
+                Strip(.62f,2.41f,"246275",Pane);
+                Strip(2.41f,2.63f,"35736A",Wood);
+                V mid=(a+b)*.5f;
+                V lip=i==0?F-X:i==6?F+X:F;
+                m.Rod(mid+Y*.56f+lip*.018f,mid+Y*2.41f+lip*.018f,.027f,Sand,3);
+                m.Rod(a+Y*1.95f+lip*.018f,b+Y*1.95f+lip*.018f,.032f,Cream,3);
+                m.Rod(a+Y*.56f,b+Y*.56f,.066f,"D6A967",4);
+                m.Rod(a+Y*.065f,a+Y*2.55f,.072f,"174348",5);
+                m.Quad(a+Y*2.61f,b+Y*2.61f,b-F*1.03f+Y*2.79f,a-F*1.03f+Y*2.79f,"477976",Copper);
+                if(i>0 && i<6 && i%2==1)
+                    m.Rod(a-Y*.64f-F*1.01f,a+Y*.06f,.11f,Timber,4);
+            }
+            m.Box(p+F*.49f,new V(w-.69f,.19f,1.22f),Timber,0,Wood);
+            m.Box(p+F*1.05f+Y*2.6f,new V(w-1.01f,.17f,.29f),"1F514F",0,Copper);
+            HarborGrove.Vine(m,p+F*1.127f+Y*.62f+X*1.08f,2.16f,.84f,14);
+        }
+
         public static void Build(InkMesh m,float x,float y,float z,float w,float d,int floors,int id,bool shop=false)
         {
             bool front=y<3,arcade=front && (shop || id==4);
             string wall=Wash[id%Wash.Length], paint=Paint[id%Paint.Length];
-            float step=3.03f+.13f*Cos(1.74f*id), ground=arcade?3.32f:3.06f;
+            float step=3.09f+.21f*Cos(1.74f*id), ground=arcade?3.32f:3.06f;
             float h=ground+(floors-1)*step+.42f;
             V origin=new V(x,y,z),face=origin+F*(.5f*d);
             int count=w>7.64f?3:2;
@@ -261,11 +301,13 @@ namespace ShaderLabCourse.Showcase.TradeWind
             {
                 float sill=i==0?0:ground+(i-1)*step;
                 V level=face+Y*(sill+1.55f);
-                bool gallery=i==1 && (front || id%3==1);
+                bool gallery=i==1 && (front ? id!=1 && id!=5 : id%3==1);
                 bool arch=i>0 && i==floors-1 && (id%3==0 || id==5 || id==14);
                 if(i>0 || !arcade)
                 {
-                    for(int j=0;j<count;j++)
+                    bool oriel=front && id==1 && i==1;
+                    if(oriel)BayWindow(m,face+Y*sill,w*.818f);
+                    for(int j=0;!oriel && j<count;j++)
                     {
                         V pos=level+X*(w-.68f)*((j+.5f)/count-.5f);
                         if(i==0 && j==(id%count))
@@ -286,9 +328,9 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 for(int s=-1;s<=1;s+=2)
                 {
                     V corner=level+X*s*w*.5f;
-                    for(int j=0;j<2;j++)
+                    for(int j=0;j<(front?2:1);j++)
                         Window(m,corner-F*d*(.303f+.44f*j),X*s,paint,id+i+3*j,false,false,false);
-                    Window(m,level-F*d+X*s*.22f*w,-F,paint,id+i,false,false,false);
+                    if(i>0 || y>8)Window(m,level-F*d+X*s*.22f*w,-F,paint,id+i,false,false,false);
                 }
             }
             Roofline(m,origin+Y*h,w,d,wall,id);

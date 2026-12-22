@@ -177,13 +177,17 @@ namespace ShaderLabCourse.Showcase
                 fov=39*Max(1,1.25f/aspect);
             }
             float half=Tan(fov*.5f*Deg2Rad);
-            var vp=MakeVP(Matrix4x4.Perspective(fov,aspect,.17f,630),eye,aim);
+            var projection=Matrix4x4.Perspective(fov,aspect,.17f,630);
+            var vp=MakeVP(projection,eye,aim);
             V sun=new V(-.416f,.66f,.638f).normalized;
             V disk=new V(-.13f,.215f,1).normalized;
             var light=Quaternion.LookRotation(-sun);
             var focus=Quaternion.Inverse(light)*(foot+V.forward*31);
             focus.x=Round(focus.x*16)/16;focus.y=Round(focus.y*16)/16;
-            var lightVP=MakeVP(Matrix4x4.Ortho(-64,64,-64,64,.1f,320),light*focus+sun*160,light);
+            var shadowProjection=Matrix4x4.Ortho(-64,64,-64,64,.1f,320);
+            var lightVP=MakeVP(shadowProjection,light*focus+sun*160,light);
+            views.Set(projection*CoastVisibility.CameraSpace(eye,aim),
+                shadowProjection*CoastVisibility.CameraSpace(light*focus+sun*160,light));
             var wind=new Vector4(t,pace,r.Lean,0);
             var rush=new Vector4(1,r.Boost,r.Danger,r.Impact);
             pass.Clear();pass.SetVector("_Eye",eye);pass.SetVector("_Wind",wind);
@@ -229,6 +233,7 @@ namespace ShaderLabCourse.Showcase
                     if(i==land.RockEnd)pass.SetFloat("_TerrainLayer",0);
                     if(i==land.RiderStart)pass.SetFloat("_Hero",1);
                     var item=land.items[i];
+                    if(!views.Visible(CoastVisibility.Transform(item.shape.bounds,item.pose,4),slot==7?0:3))continue;
                     cmd.DrawMesh(item.shape,item.pose,sky,0,slot,pass);
                 }
             }

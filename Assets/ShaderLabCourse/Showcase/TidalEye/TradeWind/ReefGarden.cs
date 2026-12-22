@@ -26,6 +26,8 @@ namespace ShaderLabCourse.Showcase.TradeWind
             readonly List<Color32> colors = new List<Color32>(44000);
             readonly List<Vector2> sway = new List<Vector2>(44000);
             readonly List<int> indices = new List<int>(94000);
+            readonly List<int> silhouettes = new List<int>(30000);
+            public bool detail;
             readonly Dictionary<string,Color32> palette = new Dictionary<string,Color32>();
 
             public int Point(V p,V normal,string tone,float wind)
@@ -42,6 +44,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
             public void Triangle(int a,int b,int c)
             {
                 indices.Add(a);indices.Add(b);indices.Add(c);
+                if(!detail){silhouettes.Add(a);silhouettes.Add(b);silhouettes.Add(c);}
             }
             public void Band(int a,int b,int c,int d)
             {
@@ -66,7 +69,11 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 var m=new Mesh{name=label,hideFlags=HideFlags.HideAndDontSave};
                 if(points.Count>65535)m.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;
                 m.SetVertices(points);m.SetNormals(normals);m.SetColors(colors);m.SetUVs(0,sway);
-                m.SetTriangles(indices,0);m.UploadMeshData(true);return m;
+                // One shared vertex stream. Distant colonies and their shadows
+                // can omit the small cups, anemones, grit and grass tufts.
+                m.subMeshCount=2;
+                m.SetTriangles(indices,0);m.SetTriangles(silhouettes,1);
+                m.UploadMeshData(true);return m;
             }
         }
 
@@ -564,10 +571,12 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 float middle=h*R(.43f,.81f);
                 Shelf(spur,.93f,.86f,middle,10);
                 V joint=spur+Y*(middle*.83f);
+                mesh.detail=true;
                 if(shape==0)Table(joint,.84f,complement);
                 else if(shape==1)Staghorn(joint,.75f,(color+4)%6);
                 else Fan(joint,.79f,R(.64f,1.72f),(color+3)%6);
 
+                mesh.detail=false;
                 for(int k=0;k<4;k++)
                 {
                     V d=Ray(2.4f*k+index);
@@ -575,6 +584,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
                     Shelf(ridge,R(.34f,.83f),R(.38f,.72f),h*R(.24f,.65f),7);
                 }
                 Kelp(p+land*1.45f+along*.61f,R(1.46f,2.39f));
+                mesh.detail=true;
                 for(int k=0;k<3;k++)
                 {
                     V d=Ray(R(0,Tau));
@@ -610,6 +620,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 Anemone(near+along*.36f+Y*low*.93f,.39f,color);
                 Anemone(spur-land*.41f+Y*middle*.85f,.31f,complement);
                 Seagrass(near-along*.29f-land*.27f+Y*low*.91f,.62f,6);
+                mesh.detail=false;
             }
 
             public void Populate()

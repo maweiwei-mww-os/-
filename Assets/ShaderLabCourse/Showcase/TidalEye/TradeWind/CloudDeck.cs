@@ -17,6 +17,8 @@ namespace ShaderLabCourse.Showcase
 
         RenderTexture weatherNoise,skyVolume,cloudShadows;
         bool cloudFallback;
+        Vector4 shadeMap,shadeBand,shadeDirection,shadeBreeze;
+        float shadeTime;
         internal bool CloudsReady => volumetricClouds && weatherNoise && weatherNoise.IsCreated() && skyVolume && skyVolume.IsCreated() && !cloudFallback;
         internal bool WatchingClouds => watchingClouds;
         const int CloudSize=96;
@@ -111,21 +113,47 @@ namespace ShaderLabCourse.Showcase
             float scale=Min(.625f,limit/(float)Max(w,h));
             int cw=Max(1,RoundToInt(w*scale)),ch=Max(1,RoundToInt(h*scale));
             Target(ref skyVolume,cw,ch,RenderTextureFormat.ARGBHalf,"cloud radiance",0);
+            bool emptyShade=!cloudShadows || !cloudShadows.IsCreated();
             Target(ref cloudShadows,256,256,RenderTextureFormat.RHalf,"cloud penumbra",0);
             float bottom=Lerp(83,65,storm);
             float height=Lerp(89,114,storm);
             bool airborne=!canyon && eye.y>=bottom-3;
-            pass.SetVector("_CloudBand",new Vector4(bottom,1f/height,cloudCoverage-.5f-(WatchingSong?.12f:0),airborne?1:0));
-            pass.SetVector("_CloudMotion",new Vector4(t*cloudWind,Clamp(cloudSteps,24,80),w,h));
+            float motion=t*cloudWind;
+            float clearNight=canyon?0:pass.GetVector("_Vista").x*(1-storm);
+            var band=new Vector4(bottom,1f/height,cloudCoverage-.5f-(WatchingSong?.12f:.064f*clearNight),airborne?1:0);
+            pass.SetVector("_CloudBand",band);
+            pass.SetVector("_CloudMotion",new Vector4(motion,Clamp(cloudSteps,24,80),w,h));
             // Three metres per texel. Snap the map, not the atmosphere.
-            pass.SetVector("_CloudMap",new Vector4(Round(eye.x/3)*3,Round(eye.z/3)*3,1f/768,canyon?1:0));
+            var map=new Vector4(Round(eye.x/3)*3,Round(eye.z/3)*3,1f/768,canyon?1:0);
+            pass.SetVector("_CloudMap",map);
             pass.SetTexture("_CloudNoise",weatherNoise);
-            cmd.SetRenderTarget(cloudShadows);
-            cmd.DrawMesh(quad,Matrix4x4.identity,sky,0,21,pass);
+            // Direct illumination changes more slowly than the camera. At
+            // 3.25 m/s a tenth of a second moves the shadow by 0.11 texel.
+            // Reproject immediately on cell, weather or light changes.
+            var direction=Vector4.Lerp(pass.GetVector("_Disk"),pass.GetVector("_Sun"),.51f);
+            var breeze=pass.GetVector("_Breeze");
+            if(emptyShade || map!=shadeMap || Abs(motion-shadeTime)>=.10f ||
+               Abs(band.x-shadeBand.x)>.16f || Abs(band.z-shadeBand.z)>.003f ||
+               (direction-shadeDirection).sqrMagnitude>.000003f ||
+               Abs(breeze.x-shadeBreeze.x)+Abs(breeze.y-shadeBreeze.y)>.026f)
+            {
+                cmd.SetRenderTarget(cloudShadows);
+                cmd.DrawMesh(quad,Matrix4x4.identity,sky,0,21,pass);
+                shadeTime=motion;shadeMap=map;shadeBand=band;
+                shadeDirection=direction;shadeBreeze=breeze;
+            }
             pass.SetTexture("_CloudShade",cloudShadows);
             // Above the cloud base the ray must stop at the nearest solid
             // or wave, so the view pass runs after those have been drawn.
             if(airborne)return true;
+            // The highest unnormalised corner is a conservative bound on all
+            // upward rays. An empty premultiplied plate has RGB=0 and T=1.
+            float highest=pass.GetVector("_Forward").y+Abs(pass.GetVector("_Right").y)+Abs(pass.GetVector("_Up").y);
+            if(highest*1040f<=bottom-eye.y)
+            {
+                pass.SetTexture("_CloudView",Texture2D.blackTexture);
+                return false;
+            }
             cmd.SetRenderTarget(skyVolume);
             cmd.DrawMesh(quad,Matrix4x4.identity,sky,0,20,pass);
             pass.SetTexture("_CloudView",skyVolume);

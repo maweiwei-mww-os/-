@@ -1,5 +1,6 @@
 #ifndef TRADE_WIND_CHART
 #define TRADE_WIND_CHART
+#include "OuterCoast.hlsl"
 
 float4 _Vessel;     // world XZ, heading XZ
 float4 _Stamps[5];  // world XZ, collected, collection time
@@ -26,6 +27,7 @@ float chartCoast(float2 p)
     d=min(d,length(p-float2(12,-142))-21);
     d=min(d,length(p-float2(156,-97))-21.5);
     d=min(d,length(p-float2(210,73))-22);
+    d=outerShore(p,d);
     #ifdef TRADE_MERIDIAN_HARBOR
     // Keep both arcades legible even on the pocket chart. No contour noise
     // on the canal walls, as even a small offset can obscure the passage.
@@ -150,6 +152,13 @@ float3 chartFace(float3 c, float2 p, float r, float aa, float openMap)
     sea+=(rnd(floor(p*1.1/aa))-.5)*.042;
 
     // Turquoise soundings and an engraved contour just beyond the sand.
+    // Fold out the outer sheet with M. The pocket compass retains its canal
+    // scale while docked and zooms out smoothly as the ship leaves the bay.
+    float range=lerp(1.,max(1.,_OuterLimit/285.),max(openMap,smoothstep(157.,386.,length(_Vessel.xy))));
+    float2 paper=p;
+    p*=range;
+    aa*=range;
+    pen*=range;
     float coast=chartCoast(p);
     float3 lagoon=float3(.235,.743,.698);
     sea=lerp(sea,lagoon,.56*chartFill(coast-10.,aa));
@@ -235,6 +244,10 @@ float3 chartFace(float3 c, float2 p, float r, float aa, float openMap)
         sea=lerp(sea,float3(.128,.974,.921),chartFill(min(trace,ring)-1.31*pen,aa));
         sea=lerp(sea,brass,chartFill(distance(p,_Needle.xy)-2.75*pen,aa));
     }
+    p=paper;
+    aa/=range;
+    pen/=range;
+    ship/=range;
     c=lerp(c,sea,chartFill(r-300.,aa));
 
     // Enamel bezel, 32 compass points and an engraved N.

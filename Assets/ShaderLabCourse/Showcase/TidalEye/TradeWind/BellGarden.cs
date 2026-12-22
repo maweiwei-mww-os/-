@@ -60,7 +60,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
         static readonly int Root=Shader.PropertyToID("_BellRoot");
         static readonly int Traits=Shader.PropertyToID("_BellTraits");
 
-        public void Draw(CommandBuffer cmd,Material ink,MaterialPropertyBlock props,V eye,V look,float t)
+        public void Draw(CommandBuffer cmd,Material ink,MaterialPropertyBlock props,V eye,V look,float t,CoastVisibility views)
         {
             if(eye.y>16)return;
             var origin=Cell(new Vector2(eye.x,eye.z));
@@ -103,6 +103,9 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 int arms=lod==2?4*10*112:lod==1?4*5*40:4*3*20;
                 int petals=lod==2?4*9*48:4*5*22;
                 int threads=lod==2?48*5*54:lod==1?24*4*28:12*3*14;
+                // Allow for the bell tilt, current and trailing oral arms.
+                var box=new Bounds((V)b.pose-V.up*b.pose.w*.92f,V.one*(6.2f*b.pose.w));
+                if(!views.Visible(box,3,2*(cap*(eye.y>-.32f?3:2)+arms+(lod>0?petals:0)+threads)))continue;
                 void Emit(int pass,int quads)=>cmd.DrawProcedural(Matrix4x4.identity,ink,pass,MeshTopology.Triangles,6*quads,1,props);
                 Emit(27,cap);
                 Emit(28,threads);

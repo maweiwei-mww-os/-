@@ -13,7 +13,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
         {
             const string Teak="81513A", Sun="CB8042", Line="523847";
             V Mast(float h)=>foot+V.up*h;
-            V boom=new V(.65f,0,-.76f);
+            V boom=new V(-.855f,0,-.518f);
             V end=Mast(6.12f)+boom*4.19f;
             m.Rod(foot,Mast(.56f),.62f,Iron,8,.51f);
             m.Rod(Mast(.49f),Mast(7.91f),.37f,Teak,7,.19f);
@@ -105,7 +105,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
 
         static void Pilings(InkMesh m)
         {
-            Derrick(m,new V(-48.84f,1.29f,30.77f));
+            Derrick(m,new V(-49.44f,1.29f,31.92f));
             Caique(m,-48,-1,-.18f,"237F7F");
             Caique(m,-25,1,.12f,"AC422B");
             Caique(m,-2,-1,.17f,"1E6A79");
@@ -177,7 +177,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
             for(int i=0;i<8;i++)
             {
                 V p=new V(-55+8.9f*i,2.08f,39.25f);
-                if(i==3 || i==2 || i==6)continue;
+                if(i!=0 && i!=5 && i!=7)continue;
                 string fabric=i%3==0?Red:i%3==1?"279E95":"F3B23A";
                 for(int s=-1;s<=1;s+=2)
                     m.Rod(p+V.right*s*2.21f,p+V.right*s*2.21f+V.up*3.15f,.078f,Iron);
@@ -191,24 +191,26 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 }
                 m.Box(p+V.up*.43f,new V(3.3f,.88f,.88f),"954636");
                 m.Box(p+V.up*.9f,new V(3.44f,.124f,.95f),Ivory);
-                for(int k=0;k<14;k++)
-                    m.Gem(p+new V(-1.48f+k*.222f,1.15f+.078f*Sin(k*7),.063f*Cos(k*11)),V.one*.215f,k%3==0?"FFB325":"DC432D",5);
+                for(int k=0;k<8;k++)
+                    m.Gem(p+new V(-1.34f+k*.38f,1.15f+.078f*Sin(k*7),.063f*Cos(k*11)),V.one*.229f,k%3==0?"DF9A35":"CD5930",4);
                 Light(m,p+new V(2.19f,3.14f,0),.69f);
             }
             for(int i=0;i<7;i++)
             {
                 float x=-56+i*9;
-                V Node(float f)=>new V(x+9*f,6.86f-(2.8f+1.35f*Sin(i*5))*f*(1-f),37.95f);
+                if(i==2 || i==3 || i==4)continue;
+                V Node(float f)=>new V(x+9*f,6.34f-(3.48f+1.35f*Sin(i*5))*f*(1-f),37.95f);
                 m.Rod(Node(0),Node(0)-V.up*4.86f,.078f,Iron);
                 for(int j=0;j<9;j++)
                 {
                     V a=Node(j/9f),b=Node((j+1)/9f);
-                    m.Rod(a,b,.029f,Iron,4);
-                    if((i+j)%5!=0)m.Face(a,b,(a+b)*.5f-V.up*(.68f+.19f*Sin(j*4.56f)),(i+j)%3==0?Red:j%2==0?"E2A542":"308F7F",0,0,1.37f);
+                    m.Rod(a,b,.019f,Iron,3);
+                    if(j%2==1)m.Face(a,b,(a+b)*.5f-V.up*(.54f+.09f*Sin(j*4.56f)),(i+j)%3==0?Red:j%3==0?"E2A542":"308F7F",0,0,.39f);
                 }
             }
-            m.Rod(new V(7,2,37.95f),new V(7,6.86f,37.95f),.078f,Iron);
-            return m.Bake("The silk stair / harbour market");
+            foreach(float x in new[]{-38f,7f})
+                m.Rod(new V(x,2,37.95f),new V(x,6.34f,37.95f),.078f,Iron);
+            return m.Bake("The silk stair / harbour market",true);
         }
         static void Light(InkMesh m,V p,float s)
         {

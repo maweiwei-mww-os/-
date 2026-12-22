@@ -7,13 +7,13 @@ namespace ShaderLabCourse.Showcase
 {
     public sealed partial class TidalEye
     {
-        public void PreviewBells(string dest,bool movie,bool portViews=false)
+        public void PreviewBells(string dest,bool movie,bool portViews=false,bool profile=false)
         {
             session?.Dispose();
             session=new SailingSession(transform,false,false);
             atmosphere=new GallerySky();
             reef?.Dispose();reef=null;
-            int w=portViews?1920:movie?1600:1440,h=w*9/16;
+            int w=profile?1440:portViews?1920:movie?1600:1440,h=w*9/16;
             var camera=new RenderTexture(w,h,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Linear);
             var image=new Texture2D(w,h,TextureFormat.RGB24,false,true);
             skyResolution=w;
@@ -21,20 +21,52 @@ namespace ShaderLabCourse.Showcase
             session.hideHud=true;
             var lens=session.reef;
             lighting=LightSetting.Noon;boat.Weather.Select(1);lens.MorningStart=true;
-            void Frame(string name,bool jpeg=false)
+            void Render(bool probe=false,bool tour=false)
             {
-                Draw(boat.Clock,16f/9,1f/30,true,false);
+                Draw(boat.Clock,16f/9,1f/30,true,tour);
                 var before=RenderTexture.active;
                 uniforms.SetFloat("_Postcard",1);
                 cmd.Clear();cmd.SetRenderTarget(camera);
                 cmd.DrawMesh(quad,Matrix4x4.identity,canvas.sharedMaterial,0,0,uniforms);
                 Graphics.ExecuteCommandBuffer(cmd);RenderTexture.active=camera;
-                image.ReadPixels(new Rect(0,0,w,h),0,0,false);
+                image.ReadPixels(new Rect(0,0,probe?1:w,probe?1:h),0,0,false);
                 RenderTexture.active=before;
+            }
+            void Frame(string name,bool jpeg=false)
+            {
+                Render();
                 if(jpeg)File.WriteAllBytes("Frames/"+name+".jpg",image.EncodeToJPG(96));
                 else {
                     File.WriteAllBytes(Path.Combine(dest,name+".png"),image.EncodeToPNG());
                     Debug.Log("MedusaBayCheck: "+name+" t="+boat.Clock+" wet="+lens.Wet+" speed="+boat.Speed);
+                }
+                if(profile && (name=="Harbor" || name=="Bay" || name=="Bell" || name=="Reverse"))
+                {
+                    // CPU submission plus GPU completion at a fixed pose. Excludes
+                    // file I/O and shader warm-up, includes a one-pixel readback.
+                    var watch=new System.Diagnostics.Stopwatch();
+                    const int samples=30;
+                    var on=new double[samples];
+                    var off=new double[samples];
+                    int submitted=views.Submitted,single=views.SingleSided,draws=views.Draws;
+                    for(int j=-6;j<samples;j++)
+                    {
+                        for(int k=0;k<2;k++)
+                        {
+                            views.Reference=((j+k)&1)!=0;
+                            watch.Restart(); Render(true); watch.Stop();
+                            if(j>=0)(views.Reference?off:on)[j]=watch.Elapsed.TotalMilliseconds;
+                        }
+                    }
+                    System.Array.Sort(on);System.Array.Sort(off);
+                    Debug.Log($"CoastTiming {name} on={(on[14]+on[15])*.5:F2}ms off={(off[14]+off[15])*.5:F2}ms on95={on[28]:F2}ms off95={off[28]:F2}ms");
+                    views.Reference=true;
+                    Render();
+                    Debug.Log($"CoastDraw {name} in={views.Submitted} out={submitted} single={single} sections={draws}/{views.Draws}");
+                    File.WriteAllBytes(Path.Combine(dest,name+"Full.png"),image.EncodeToPNG());
+                    views.Reference=false;
+                    if(submitted<=0 || submitted>=views.Submitted)
+                        throw new System.Exception("Unexpected visibility counters at "+name);
                 }
             }
             void Step(float trim=0,float wheel=0,bool boost=false){
@@ -110,6 +142,43 @@ namespace ShaderLabCourse.Showcase
             Frame("Return");
             if(lens.Engaged || lens.Wet!=0 || (boat.Position-port).sqrMagnitude>.01f)
                 throw new System.Exception("Surfacing changed the voyage");
+            if(profile)
+            {
+                void Scenic(string name,int index)
+                {
+                    flight.CoastView(index);
+                    Render(false,true);
+                    File.WriteAllBytes(Path.Combine(dest,name+".png"),image.EncodeToPNG());
+                }
+                Scenic("West",0);Scenic("East",1);Scenic("North",2);Scenic("Above",3);
+                lighting=LightSetting.Sunset;
+                Scenic("WestDusk",0);Scenic("EastDusk",1);
+                if((boat.Position-port).sqrMagnitude>.01f)
+                    throw new System.Exception("Coast views moved the boat");
+                // Exercise the game solver with real offshore discs. Standalone
+                // math tests stub out Archipelago and cannot cover this route.
+                var check=new Voyage(false);
+                check.Weather.Select(1);
+                // Clear the south end of the western quay before heading out.
+                check.CastOff(new Vector2(-700,-42),1);
+                for(int j=0;j<60*95;j++)
+                {
+                    check.Advance(1f/60,1,0,false);
+                    if(check.Position.magnitude>Voyage.Limit+.02f)
+                        throw new System.Exception("Crossed chart limit");
+                }
+                if(!check.AtEdge)throw new System.Exception("Western passage blocked at "+check.Position);
+                float radial=check.Position.magnitude;
+                check.ReturnToPort(true);
+                check.Weather.Select(1);
+                var target=new Vector2(-105,-383);
+                check.CastOff(target,1);
+                for(int j=0;j<60*62 && check.Impact<=0;j++)check.Advance(1f/60,1,0,false);
+                var group=Archipelago.NearbyGroup(check.Position,out float gap);
+                if(check.Impact<=0 || gap<1.8f || gap>6.1f || group!="暮潮群山")
+                    throw new System.Exception("Southern coast collision failed at "+check.Position+" gap="+gap);
+                Debug.Log($"CoastRoute edge={radial:F1}m group={group} clearance={gap:F2}m");
+            }
             Object.DestroyImmediate(image);Object.DestroyImmediate(camera);
             Debug.Log("MedusaBayCheck: passed");
         }

@@ -47,7 +47,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
             LanternHouse(m,Bank(1,23.5f,10,47.6f),3.96f);
             CrossingBridge(m);
             NorthLanding(m);
-            return m.Bake("The Meridian / arcades of the bronze sun");
+            return m.Bake("The Meridian / arcades of the bronze sun",true);
         }
 
         // A ruled stone slab between two edges of a curved terrace.

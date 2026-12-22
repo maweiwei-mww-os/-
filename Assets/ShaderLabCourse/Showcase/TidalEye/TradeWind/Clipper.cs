@@ -372,12 +372,12 @@ namespace ShaderLabCourse.Showcase.TradeWind
                     if(h>=band.r1 || (l<band.r0 && low[i+1]-h<=high[j+1]-l))
                     {
                         float next=low[++i];
-                        m.Face(p,Cloth(jib,next,a),q,band.paint,Flex(l,a),Flex(next,a),Flex(h,b));
+                        m.Face(p,Cloth(jib,next,a),q,band.paint,Flex(l,a),Flex(next,a),Flex(h,b),new V(4+a,4+a,4+b));
                     }
                     else
                     {
                         float next=high[++j];
-                        m.Face(p,Cloth(jib,next,b),q,band.paint,Flex(l,a),Flex(next,b),Flex(h,b));
+                        m.Face(p,Cloth(jib,next,b),q,band.paint,Flex(l,a),Flex(next,b),Flex(h,b),new V(4+a,4+b,4+b));
                     }
                 }
             }
