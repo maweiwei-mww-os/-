@@ -197,6 +197,47 @@ namespace ShaderLabCourse.Showcase
                 if(views.MainTotal!=views.MainSubmitted)throw new System.Exception("Inspection bypass left groups culled");
                 File.WriteAllBytes(Path.Combine(dest,"Full.png"),image.EncodeToPNG());
                 views.ResetInspection();
+                views.Inspect=true;
+                int closest=0;
+                for(int j=0;j<=3;j++)
+                {
+                    int distance=j%3;
+                    flight.DetailView(distance,j==0);
+                    for(int frame=0;frame<75;frame++)flight.Dolly(0,1f/30);
+                    Render(false,true);
+                    int submitted=views.MainSubmitted,saved=views.DetailSaved;
+                    int harbor=views.HarborSubmitted,level=views.HarborLevel,high=views.HarborOriginal;
+                    int outside=views.OutsideFull,hidden=views.HiddenFull;
+                    File.WriteAllBytes(Path.Combine(dest,"Lod"+j+".png"),image.EncodeToPNG());
+                    views.FullDetail=true;
+                    Render(false,true);
+                    File.WriteAllBytes(Path.Combine(dest,"Lod"+j+"Max.png"),image.EncodeToPNG());
+                    Debug.Log($"CoastLOD {j} range={flight.DetailRange} level={level} town={harbor}/{views.HarborSubmitted} submitted={submitted}/{views.MainSubmitted} saved={saved} outside={outside} hidden={hidden}");
+                    if(views.MainSubmitted-submitted!=saved || views.DetailSaved!=0 || saved<0 || high!=views.HarborSubmitted ||
+                        views.OutsideFull!=outside || views.HiddenFull!=hidden)
+                        throw new System.Exception("LOD and culling counters mixed at "+j);
+                    if(level!=distance || (distance==2 && harbor>=views.HarborSubmitted))
+                        throw new System.Exception("Incorrect town LOD at "+j);
+                    if(j==0)closest=harbor;
+                    if(j==3 && closest!=harbor)throw new System.Exception("Close view did not return to full quality");
+                    views.FullDetail=false;
+                }
+                flight.Dolly(-19,3);
+                Render(false,true);
+                int wide=views.HarborLevel;
+                flight.Dolly(19,3);
+                Render(false,true);
+                if(wide!=2 || views.HarborLevel!=0)throw new System.Exception("Scroll-wheel LOD did not recover");
+                // Hysteresis must not switch back and forth near either boundary.
+                var cameraCheck=new CoastVisibility();
+                cameraCheck.Set(Matrix4x4.identity,Matrix4x4.identity,focal:700);
+                var nearBand=new Bounds(Vector3.forward*56,Vector3.zero);
+                var farBand=new Bounds(Vector3.forward*125,Vector3.zero);
+                if(cameraCheck.SelectLevel(nearBand,0)!=0 || cameraCheck.SelectLevel(nearBand,1)!=1 ||
+                   cameraCheck.SelectLevel(farBand,1)!=1 || cameraCheck.SelectLevel(farBand,2)!=2)
+                    throw new System.Exception("Missing LOD hysteresis");
+                Debug.Log("CoastLOD scroll and threshold checks passed");
+                views.ResetInspection();
                 if((boat.Position-port).sqrMagnitude>.01f)
                     throw new System.Exception("Coast views moved the boat");
                 // Exercise the game solver with real offshore discs. Standalone

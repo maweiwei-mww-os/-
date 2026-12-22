@@ -34,6 +34,17 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 float radius=width*envelope*(1+.13f*Sin(7*k+phase+2.1f*j)+.078f*Cos(4*k-1.3f*j));
                 return Spine(.105f+.88f*t+.019f*Cos(k*4.37f+j))+Radial(angle)*radius;
             }
+            // All rings in a crown change together at a sector boundary.
+            using var crown=m.Group(root+Up*(.5f*h));
+            using(m.Detail(2,2))
+            for(int k=0;k<sides;k+=2)
+            {
+                int next=(k+2)%sides;
+                m.Tri(Point(0,k),Point(3,k),Point(3,next),Shade,Wind);
+                m.Quad(Point(3,k),Point(8,k),Point(8,next),Point(3,next),"31664B",Wind);
+                m.Tri(Point(8,k),Point(levels,k),Point(8,next),"48774D",Wind);
+            }
+            using(m.Detail(1))
             for(int j=0;j<levels;j++)
             for(int k=0;k<sides;k++)
             {
@@ -43,6 +54,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 if(j<levels-1)m.Tri(a,b,c,tone,Wind);
                 if(j>0)m.Tri(a,c,d,tone,Wind);
                 if(j==0||j>=levels-1||(k+j)%3!=0)continue;
+                using var spray=m.Detail(0);
                 V lean=Radial(phase+(k+.5f)*2*PI/sides);
                 float s=width*(1-j*.044f);
                 V bud=(a+d)*.5f+s*lean*.38f;
@@ -61,6 +73,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
         static void Bough(InkMesh m,V origin,float radius,float height,float phase,int pigment)
         {
             const int sides=9;
+            using var crown=m.Group(origin);
             V Edge(int k,float scale,float lift)
             {
                 float a=k*2*PI/sides+phase;
@@ -76,12 +89,19 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 V a=Edge(k,.68f,-.58f), b=Edge(next,.68f,-.58f);
                 V c=Edge(k,1,-.1f), d=Edge(next,1,-.1f);
                 V e=Edge(k,.67f,.59f), f=Edge(next,.67f,.59f);
+                using(m.Detail(2,2))
+                {
+                    m.Tri(origin-Up*height*.71f,c,d,Shade,Wind);
+                    m.Tri(c,origin+Up*height*.86f,d,k%3==0?Tips[pigment]:Olive[pigment],Wind);
+                }
+                using var shell=m.Detail(1);
                 m.Tri(origin-Up*height*.71f,a,b,Shade,Wind);
                 m.Quad(a,c,d,b,"315E44",Wind);
                 m.Quad(c,e,f,d,Olive[pigment],Wind);
                 m.Tri(e,origin+Up*height*.86f,f,Tips[pigment],Wind);
                 if(k%2==0)
                 {
+                    using var tipDetail=m.Detail(0);
                     V tip=(c+d)*.5f+Up*height*.35f+Radial(phase+(k+.5f)*2*PI/sides)*(.2f*radius);
                     m.Tri(c,tip,d,Olive[pigment],Wind);
                     m.Tri(c,e,tip,Tips[pigment],Wind);
@@ -126,12 +146,18 @@ namespace ShaderLabCourse.Showcase.TradeWind
             V front=Sea*grow;
             void Cluster(V centre,float radius,int index)
             {
+                using var group=m.Group(centre);
                 V Pt(int k)
                 {
                     float a=k*2*PI/6+index;
                     return centre+radius*(V.right*Cos(a)+Up*.81f*Sin(a))*(1+.18f*Cos(a*3+phase));
                 }
                 V bud=centre+front*.14f;
+                // The entire flower compresses to a single coloured fleck.
+                using(m.Detail(1,1))
+                    m.Quad(Pt(0)+front*.11f,Pt(1)+front*.11f,Pt(3)+front*.11f,
+                        Pt(4)+front*.11f,(index+seed)%4==0?"367246":mid,FixedLeaf);
+                using var petals=m.Detail(0);
                 for(int k=0;k<6;k++)
                 {
                     V a=Pt(k),b=Pt((k+1)%6);

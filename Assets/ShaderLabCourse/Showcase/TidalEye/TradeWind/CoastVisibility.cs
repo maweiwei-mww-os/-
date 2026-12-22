@@ -11,24 +11,37 @@ namespace ShaderLabCourse.Showcase.TradeWind
         static readonly Matrix4x4 Flip=Matrix4x4.Scale(new V(1,-1,1));
         static readonly Matrix4x4 CameraZ=Matrix4x4.Scale(new V(1,1,-1));
         readonly CoastBlockers blockers=new CoastBlockers();
-        internal bool Reference,Inspect,Frozen;
+        internal bool Reference,Inspect,Frozen,FullDetail;
+        float focalPixels;
+        internal int Near,Middle,Far,DetailSaved,OutsideFull,HiddenFull;
+        internal int HarborSubmitted,HarborOriginal,HarborLevel;
         internal bool Unculled=>Reference;
         internal V Eye,TestEye,TestForward;
         internal Matrix4x4 Observer;
         internal float HalfAngle;
         internal V[] Centers=new V[512];
         internal byte[] States=new byte[512];
-        internal int MainTotal,MainSubmitted,Outside,Hidden,HiddenTriangles,Count;
+        internal int MainTotal,MainSubmitted,Outside,OutsideTriangles,Hidden,HiddenTriangles,Count;
 #if UNITY_EDITOR
         internal bool SkipBlockers;
         internal int Total,Submitted,SingleSided,Draws,Rejected;
 #endif
-        internal void ResetInspection(){Inspect=Frozen=Reference=false;}
+        internal void ResetInspection(){Inspect=Frozen=Reference=FullDetail=false;}
+        // Project one metre at the closest point of the cell. A narrower lens
+        // or a larger render target preserves detail at greater distances.
+        internal int SelectLevel(Bounds bounds,int previous)
+        {
+            float distance2=bounds.SqrDistance(TestEye);
+            float near=previous<0?12.5f:previous==0?11.5f:13.5f;
+            float far=previous<0?5.6f:previous==2?6.1f:5.1f;
+            float focal2=focalPixels*focalPixels;
+            return distance2*near*near<=focal2?0:distance2*far*far<=focal2?1:2;
+        }
         public static Matrix4x4 CameraSpace(V eye,Quaternion aim)
             =>CameraZ*Matrix4x4.TRS(eye,aim,V.one).inverse;
 
         public void Set(Matrix4x4 camera,Matrix4x4 sun,V eye=default,V forward=default,float halfAngle=0,
-            System.Collections.Generic.List<Bounds> solids=null,bool protectShip=false,V ship=default)
+            System.Collections.Generic.List<Bounds> solids=null,bool protectShip=false,V ship=default,float focal=0)
         {
             // CPU planes must come from Unity's projection before D3D's
             // reversed Z conversion and the render-target Y inversion.
@@ -37,13 +50,16 @@ namespace ShaderLabCourse.Showcase.TradeWind
             if(!Frozen)
             {
                 TestEye=eye;TestForward=forward;HalfAngle=halfAngle;
+                focalPixels=focal;
                 GeometryUtility.CalculateFrustumPlanes(camera,view);
 #if UNITY_EDITOR
                 if(SkipBlockers)solids=null;
 #endif
                 blockers.Build(solids,view,eye,forward,protectShip,ship);
             }
-            MainTotal=MainSubmitted=Outside=Hidden=HiddenTriangles=Count=0;
+            MainTotal=MainSubmitted=Outside=OutsideTriangles=Hidden=HiddenTriangles=Count=0;
+            Near=Middle=Far=DetailSaved=0;
+            OutsideFull=HiddenFull=HarborSubmitted=HarborOriginal=0;HarborLevel=-1;
             GeometryUtility.CalculateFrustumPlanes(camera*Flip,mirror);
             GeometryUtility.CalculateFrustumPlanes(sun,light);
 #if UNITY_EDITOR
@@ -60,7 +76,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
             return new Bounds(pose.MultiplyPoint3x4(bounds.center),new V(x+margin,y+margin,z+margin)*2);
         }
 
-        public bool Visible(Bounds bounds,int pass,int triangles=0,bool closed=false)
+        public bool Visible(Bounds bounds,int pass,int triangles=0,bool closed=false,int level=-1,int original=0,bool harbor=false)
         {
             bool shown=GeometryUtility.TestPlanesAABB(pass==0?light:pass==1?mirror:view,bounds);
             // The reflection fragment program clips everything below this height.
@@ -68,6 +84,22 @@ namespace ShaderLabCourse.Showcase.TradeWind
             if(pass==3)
             {
                 bool occluded=shown && blockers.Covers(bounds,TestEye);
+                if(Inspect && !Reference)
+                {
+                    int full=level>=0?original:triangles;
+                    if(!shown)OutsideFull+=full;
+                    else if(occluded)HiddenFull+=full;
+                }
+                if(Inspect && level>=0 && (Reference || (shown && !occluded)))
+                {
+                    DetailSaved+=original-triangles;
+                    if(harbor){HarborSubmitted+=triangles;HarborOriginal+=original;}
+                    if(triangles>0)
+                    {
+                        if(level==0)Near++;else if(level==1)Middle++;else Far++;
+                    }
+                }
+                if(level>=0 && triangles==0)return false;
                 if(Inspect)
                 {
                     if(Count==Centers.Length)
@@ -77,7 +109,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
                     }
                     Centers[Count]=bounds.center;
                     States[Count++]=(byte)(!shown?1:occluded?2:0);
-                    if(!shown)Outside++;
+                    if(!shown){Outside++;OutsideTriangles+=triangles;}
                     else if(occluded){Hidden++;HiddenTriangles+=triangles;}
                     MainTotal+=triangles;
                     if(Reference || (shown && !occluded))MainSubmitted+=triangles;

@@ -88,15 +88,34 @@ namespace ShaderLabCourse.Showcase.TradeWind
         public Quaternion Look {get;private set;}
         public float Lens {get;private set;}
         public bool Free {get;private set;}
+        public float DetailRange {get;private set;}
+        float desiredRange;
         float yaw,pitch,ease=1,oldLens;
         V oldEye;
         Vector2 pointer,pan;
         int dragButton=-1;
         public void Place(V position,float bearing,float tilt,float field)
         {
+            DetailRange=0;
             Eye=position;yaw=bearing;pitch=tilt;Lens=field;
             Look=Quaternion.Euler(pitch,yaw,0);
             Free=true;pan=Vector2.zero;dragButton=-1;
+        }
+        static readonly V Tower=new V(-33,13,59);
+        public void DetailView(int index,bool snap)
+        {
+            float current=DetailRange;
+            desiredRange=index%3==0?46:index%3==1?155:335;
+            Place(Tower,18,6,46);
+            DetailRange=snap || current<=0?desiredRange:current;
+            Eye=Tower-Look*V.forward*DetailRange;
+        }
+        public void Dolly(float wheel,float dt)
+        {
+            desiredRange=Clamp(desiredRange*Exp(-wheel*.13f),24,430);
+            DetailRange=Lerp(DetailRange,desiredRange,1-Exp(-dt*5));
+            if(Abs(DetailRange-desiredRange)<.04f)DetailRange=desiredRange;
+            Eye=Tower-Look*V.forward*DetailRange;
         }
         public void CloudView(int index)
         {
@@ -177,6 +196,15 @@ namespace ShaderLabCourse.Showcase.TradeWind
             int y=(Input.GetKey(KeyCode.E)?1:0)-(Input.GetKey(KeyCode.Q)?1:0);
             int z=(Input.GetKey(KeyCode.W)?1:0)-(Input.GetKey(KeyCode.S)?1:0);
             float wheel=Input.mouseScrollDelta.y;
+            if(DetailRange>0)
+            {
+                if(x==0 && y==0 && z==0 && turn.sqrMagnitude==0 && !Input.GetKeyDown(KeyCode.C))
+                {
+                    Dolly(wheel,dt);
+                    return;
+                }
+                DetailRange=0;
+            }
             if(!clouds && Input.GetKeyDown(KeyCode.C) && Free)
             {
                 Free=false;oldEye=Eye;oldLook=Look;oldLens=Lens;ease=0;

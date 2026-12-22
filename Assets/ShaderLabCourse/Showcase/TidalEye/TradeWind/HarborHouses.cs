@@ -27,30 +27,40 @@ namespace ShaderLabCourse.Showcase.TradeWind
             float yaw=n.x!=0?90:0;
             float span=2*rx+.35f;
             // Stone reveals, dark jambs and four independently shaded panes.
-            Panel(-rx-.12f,bottom-.12f,rx+.12f,lintel+.09f,.017f,"BB8666",Stone);
-            Panel(-rx-.047f,bottom-.03f,rx+.047f,lintel+.035f,.035f,Dark,Shade);
+            using(m.Detail(1))
+            {
+                Panel(-rx-.12f,bottom-.12f,rx+.12f,lintel+.09f,.017f,"BB8666",Stone);
+                Panel(-rx-.047f,bottom-.03f,rx+.047f,lintel+.035f,.035f,Dark,Shade);
+            }
             Panel(-rx+.026f,bottom+.053f,rx-.026f,lintel-.034f,.054f,"293E49",Pane);
-            Panel(-.036f,bottom,.036f,lintel,.074f,Sand,Wood);
-            Panel(-rx,.185f,rx,.253f,.082f,Sand,Wood);
+            using(m.Detail(0))
+            {
+                Panel(-.036f,bottom,.036f,lintel,.074f,Sand,Wood);
+                Panel(-rx,.185f,rx,.253f,.082f,Sand,Wood);
+            }
             if(arch)
             {
                 V A(int k,float r,float d)=>P(r*Cos(k*PI/10),lintel+r*Sin(k*PI/10),d);
                 for(int k=0;k<10;k++)
                 {
                     m.Tri(A(k,rx,.058f),A(k+1,rx,.058f),P(0,lintel,.058f),"283F4D",Pane);
+                    using var moulding=m.Detail(1);
                     m.Quad(A(k,rx,.09f),A(k+1,rx,.09f),A(k+1,rx+.15f,.09f),A(k,rx+.15f,.09f),Cream,Stone);
                     if(k==3 || k==5 || k==7)
                         m.Rod(P(0,lintel,.08f),A(k,rx,.08f),.023f,Sand,3);
                 }
-                m.Box(P(0,lintel+rx+.055f,.12f),new V(.19f,.26f,.21f),Cream,yaw,Stone);
+                using(m.Detail(1))m.Box(P(0,lintel+rx+.055f,.12f),new V(.19f,.26f,.21f),Cream,yaw,Stone);
             }
             else
             {
                 Panel(-rx-.13f,.86f,rx+.13f,.98f,.058f,Cream,Stone);
                 if(near)m.Box(P(0,1,.087f),new V(span,.095f,.24f),Cream,yaw,Stone);
             }
-            if(near)m.Box(P(0,bottom-.083f,.143f),new V(span,.153f,.39f),Cream,yaw,Stone);
-            else Panel(-rx-.16f,bottom-.14f,rx+.16f,bottom,.071f,Cream,Stone);
+            using(m.Detail(1))
+            {
+                if(near)m.Box(P(0,bottom-.083f,.143f),new V(span,.153f,.39f),Cream,yaw,Stone);
+                else Panel(-rx-.16f,bottom-.14f,rx+.16f,bottom,.071f,Cream,Stone);
+            }
             for(int sign=-1;sign<=1;sign+=2)
             {
                 float side=sign*rx, a=side+sign*.075f;
@@ -66,6 +76,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 V l=P(a,bottom,.111f),r=P(a+dx,bottom,outwards),v=Y*(.82f-bottom);
                 m.Quad(l,r,r+v,l+v,paint,Shutter);
                 if(!near)continue;
+                using var battens=m.Detail(0);
                 V lip=n*.024f;
                 m.Quad(r,r+v,r+v+lip,r+lip,"24474A",Wood);
                 for(int k=0;k<3;k++)
@@ -76,7 +87,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
             }
             if(near && !french && n.z<0 && seed%4==0)
             {
-                m.Box(P(0,bottom+.035f,.24f),new V(span-.21f,.23f,.34f),"BC6039",0,Stone);
+                using(m.Detail(1))m.Box(P(0,bottom+.035f,.24f),new V(span-.21f,.23f,.34f),"BC6039",0,Stone);
                 HarborGrove.Vine(m,P(0,bottom+.21f,.41f),span,.52f,seed);
             }
         }
@@ -94,9 +105,10 @@ namespace ShaderLabCourse.Showcase.TradeWind
             for(int j=0;j<=posts;j++)
             {
                 V a=p+X*w*((float)j/posts-.5f);
-                m.Box(a+Y*.67f+F*1.057f,new V(.042f,.93f,.052f),Rail);
+                using(m.Detail(j%3==0 || j==posts ? 1 : 0))
+                    m.Box(a+Y*.67f+F*1.057f,new V(.042f,.93f,.052f),Rail);
                 if(j==0 || j==posts || j==posts/2)
-                    m.Rod(a-Y*.64f,a+F*.92f-Y*.09f,.106f,Timber,5,.073f,Wood);
+                    using(m.Detail(1))m.Rod(a-Y*.64f,a+F*.92f-Y*.09f,.106f,Timber,5,.073f,Wood);
             }
             HarborGrove.Vine(m,p+F*1.12f+Y*1.26f+X*(seed%2==1?-.16f:.2f)*w,Min(w*.66f,3.42f),.86f,seed);
         }
@@ -124,7 +136,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
                     m.Quad(a+push,b+push,b-push,a-push,"975939",Shade);
                     m.Quad(a-push,b-push,u-push,t-push,"AD724E",Stone);
                     float d=j==5 || j==6?.5f:.464f;
-                    m.Quad(a+F*d,b+F*d,A(j+1,.179f)+F*d,A(j,.179f)+F*d,j%3==0?"EBC99A":Cream,Stone);
+                    using(m.Detail(1))m.Quad(a+F*d,b+F*d,A(j+1,.179f)+F*d,A(j,.179f)+F*d,j%3==0?"EBC99A":Cream,Stone);
                 }
                 m.Box(centre+Y*2.99f+F*.5f,new V(.27f,.37f,.21f),Cream,0,Stone);
                 V back=centre-F*1.04f;
@@ -146,6 +158,9 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 V a=p+X*width*((float)j/count-.5f);
                 V d=X*(width/count);
                 V Pt(float k)=>a+F*(k*1.28f)-Y*(.56f*k+.124f*Sin(PI*k));
+                using var stripeGroup=m.Group(a);
+                using(m.Detail(2,2))m.Quad(a,Pt(1),Pt(1)+d,a+d,stripe,Canvas);
+                using var drape=m.Detail(1);
                 for(int l=0;l<4;l++)
                 {
                     V e=Pt(l*.25f),h=Pt((l+1)*.25f);
@@ -267,6 +282,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
 
         public static void Build(InkMesh m,float x,float y,float z,float w,float d,int floors,int id,bool shop=false)
         {
+            using var building=m.Building();
             bool front=y<3,arcade=front && (shop || id==4);
             string wall=Wash[id%Wash.Length], paint=Paint[id%Paint.Length];
             float step=3.09f+.21f*Cos(1.74f*id), ground=arcade?3.32f:3.06f;
@@ -293,6 +309,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 m.Box(edge+Y*(h+low)*.5f,new V(.35f,h-low,.225f),Sand,0,Stone);
                 if(front || id%3==0)
                 {
+                    using var cornerStones=m.Detail(0);
                     for(float v=low+.225f;v<h-.41f;v+=.875f)
                         m.Box(edge+Y*v-X*s*.066f,new V(.484f,.419f,.258f),"EBC598",0,Stone);
                 }

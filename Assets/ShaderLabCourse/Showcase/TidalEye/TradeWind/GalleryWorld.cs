@@ -25,6 +25,13 @@ namespace ShaderLabCourse.Showcase.TradeWind
         readonly Mesh harbor, isles, gardens, palace, windmill, ship, quay, petals;
         readonly List<Mesh> outer=new List<Mesh>();
         readonly Dictionary<Mesh,SubMeshDescriptor[]> sectors=new Dictionary<Mesh,SubMeshDescriptor[]>();
+        readonly Dictionary<Mesh,Cell[]> detail=new Dictionary<Mesh,Cell[]>();
+        int towerCell=-1;
+        struct Cell
+        {
+            public Bounds Extent;
+            public int Level;
+        }
         SubMeshDescriptor[] Sections(Mesh mesh)
         {
             if(sectors.TryGetValue(mesh,out var chunks))return chunks;
@@ -36,8 +43,29 @@ namespace ShaderLabCourse.Showcase.TradeWind
         public void BakeHarbor(CommandBuffer commands,Material ink,MaterialPropertyBlock pass)
         {
             var parts=Sections(harbor);
-            for(int i=0;i<parts.Length;i++)
-                if(parts[i].indexCount!=0)commands.DrawMesh(harbor,Matrix4x4.identity,ink,i,0,pass);
+            // The skylight cache is baked once from the full resolution town.
+            for(int i=0;i<parts.Length;i+=InkMesh.Stride)
+            for(int side=0;side<2;side++)
+                if(parts[i+side].indexCount!=0)commands.DrawMesh(harbor,Matrix4x4.identity,ink,i+side,0,pass);
+        }
+        void RegisterDetail(Mesh mesh)
+        {
+            var parts=Sections(mesh);
+            if(parts.Length%InkMesh.Stride!=0)throw new InvalidOperationException(mesh.name+" missing LODs");
+            var cells=new Cell[parts.Length/InkMesh.Stride];
+            for(int k=0;k<cells.Length;k++)
+            {
+                bool first=true;
+                for(int j=0;j<InkMesh.Stride;j++)
+                {
+                    var part=parts[k*InkMesh.Stride+j];
+                    if(part.indexCount==0)continue;
+                    if(first){cells[k].Extent=part.bounds;first=false;}
+                    else cells[k].Extent.Encapsulate(part.bounds);
+                }
+                cells[k].Level=-1;
+            }
+            detail.Add(mesh,cells);
         }
         public readonly Mesh Sea, Spray;
         public void RenderSea(Matrix4x4 pose,MaterialPropertyBlock pass,CommandBuffer commands,
@@ -72,7 +100,10 @@ namespace ShaderLabCourse.Showcase.TradeWind
         {
             Mesh Make(Action<InkMesh> build,string name,bool spatial=true,List<Bounds> walls=null)
             {
-                var m=new InkMesh{Walls=walls};build(m);return Own(m.Bake(name,spatial));
+                var m=new InkMesh{Walls=walls};build(m);
+                var mesh=Own(m.Bake(name,spatial));
+                if(m.LandmarkCell>=0)towerCell=m.LandmarkCell;
+                return mesh;
             }
             harbor=Make(Harbor.Build,"Lantern harbour",walls:Walls);
             isles=Make(Archipelago.Build,"Headlands");
@@ -84,6 +115,9 @@ namespace ShaderLabCourse.Showcase.TradeWind
             petals=Own(Quayside.Petals());
             windmill=Own(Archipelago.MillSails());
             littoral=new Littoral(Own);
+            RegisterDetail(harbor);RegisterDetail(isles);RegisterDetail(gardens);
+            RegisterDetail(palace);RegisterDetail(quay);RegisterDetail(littoral.Growth);
+            foreach(var island in outer)RegisterDetail(island);
             grove=new LoomGrove(Own);
             manta=new StarManta(Own);
             Sea=Own(SeaLife.Ocean()); Spray=Own(SeaLife.Spray());
@@ -215,17 +249,33 @@ namespace ShaderLabCourse.Showcase.TradeWind
             foreach(var piece in Items)
             {
                 var parts=Sections(piece.Mesh);
+                bool graded=detail.TryGetValue(piece.Mesh,out var cells);
                 // Waterfalls, flying animals and cloth can move outside of
                 // their rest-pose bounds in inkWorld. Preserve the full sweep.
                 float padding=piece.Surface>=3?12:piece.Surface>0?2.6f:piece.Surface<0?2:6;
                 bool bound=false;
-                for(int j=0;j<parts.Length;j++)
+                int count=graded?cells.Length*2:parts.Length;
+                for(int s=0;s<count;s++)
                 {
+                    int j=s,level=-1,original=0;
+                    if(graded)
+                    {
+                        // Registered scenery is static, with world-space vertices.
+                        // Resolve once in the sun pass so all three passes agree.
+                        ref Cell cell=ref cells[s/2];
+                        if(index==0 && (s&1)==0)
+                            cell.Level=views.SelectLevel(cell.Extent,cell.Level);
+                        level=views.FullDetail?0:cell.Level;
+                        if(index==3 && piece.Mesh==harbor && s/2==towerCell)views.HarborLevel=level;
+                        j=s/2*InkMesh.Stride+(s&1);
+                        original=parts[j].indexCount/3;
+                        j+=2*level;
+                    }
                     var part=parts[j];
-                    if(part.indexCount==0)continue;
+                    if(part.indexCount==0 && original==0)continue;
                     bool closed=(j&1)!=0 && parts.Length>1;
                     Bounds box=CoastVisibility.Transform(part.bounds,piece.Model,padding);
-                    if(!views.Visible(box,index,part.indexCount/3,closed))continue;
+                    if(!views.Visible(box,index,part.indexCount/3,closed,level,original,piece.Mesh==harbor) || part.indexCount==0)continue;
                     if(!bound){pass.SetFloat("_OnShore",piece.Surface);bound=true;}
                     commands.DrawMesh(piece.Mesh,piece.Model,ink,j,views.Pass(index,closed),pass);
                 }

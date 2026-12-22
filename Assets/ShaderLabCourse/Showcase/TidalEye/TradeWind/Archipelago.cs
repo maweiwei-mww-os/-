@@ -186,23 +186,40 @@ namespace ShaderLabCourse.Showcase.TradeWind
                     V Blend(int idx)=>V.Lerp(normal[idx],face,.29f).normalized;
                     m.SmoothSolidTri(vert[a],vert[b],vert[c],Blend(a),Blend(b),Blend(c),color,kind);
                 }
-                for(int k=0;k<n;k++)
+                // All tiers reuse the sampled rings. Keep the waterline row,
+                // both caps and every even column where a tree can take root.
+                void Slice(int q,int s,string color,int step)
                 {
-                    int q=k*rows,s=(q+rows)%N;
-                    string color=high<h*.47f && R()<.43f?shade:limestone;
-                    for(int j=0;j<rows-1;j++)
+                    for(int j=0;j<rows-1;)
                     {
-                        int a=q+j,b=s+j;
-                        RockFace(a,a+1,b+1,color);
-                        RockFace(a,b+1,b,color);
+                        int next=j==0?1:Min(j+step,rows-1);
+                        RockFace(q+j,q+next,s+next,color);
+                        RockFace(q+j,s+next,s+j,color);
+                        j=next;
                     }
                     int t=q+rows-1,u=s+rows-1;
                     m.SmoothSolidTri(vert[t],summit,vert[u],normal[t],V.up,normal[u],limestone,kind);
                     m.SmoothSolidTri(vert[q],vert[s],foot-Up(4),V.down,V.down,V.down,shade,kind);
+                }
+                // Only secondary rocks can simplify. The tall occluding cores,
+                // apron, arch supports and principal ridges keep their full mesh.
+                bool reduce=!apron && rows<=6 && high<=20;
+                for(int k=0;k<n;k++)
+                {
+                    int q=k*rows,s=(q+rows)%N;
+                    string color=high<h*.47f && R()<.43f?shade:limestone;
+                    if(!reduce)Slice(q,s,color,1);
+                    else
+                    {
+                        using(m.Detail(0))Slice(q,s,color,1);
+                        using(m.Detail(1,1))Slice(q,s,color,2);
+                        if(k%2==0)
+                            using(m.Detail(2,2))Slice(q,k+2<n?q+2*rows:0,color,rows);
+                    }
                     if(high>4 && (apron || k%2==0) && (!needle || high<42))
                     {
                         float r0=apron?.98f+R()*1.93f:.73f+R()*1.28f;
-                        Tuft(m,vert[t],r0,phase+k,!apron && R()>.73f);
+                        Tuft(m,vert[q+rows-1],r0,phase+k,!apron && R()>.73f);
                     }
                 }
             }
@@ -259,9 +276,17 @@ namespace ShaderLabCourse.Showcase.TradeWind
         {
             float scale=radius*(tall?1.31f:1f);
             V stem=Up(scale*(tall?1.35f:.18f))+Radial(phase)*(.14f*scale);
-            if(tall)m.Rod(root-Up(.33f*scale),root+stem,.097f*scale,"544C37",5,.035f*scale);
+            if(tall)
+            {
+                V basePoint=root-Up(.33f*scale);
+                using(m.Detail(0))m.Rod(basePoint,root+stem,.097f*scale,"544C37",5,.035f*scale);
+                using(m.Detail(2,1))m.Rod(basePoint,root+stem,.097f*scale,"544C37",3,.035f*scale);
+            }
             V p=root+stem;
+            // Keep one complete crown in the distance and two extra lobes
+            // on mid-range pines. A lobe never loses individual faces.
             for(int j=0;j<(tall?4:2);j++)
+            using(m.Detail(j==0?2:tall && j<=2?1:0))
             {
                 float r=scale*(j==0?.82f:.55f);
                 V tip=p+Radial(phase+j*2.4f)*r*(j==0?.07f:.83f);
@@ -311,7 +336,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 m.Quad(e, f, h, g, top);
                 m.Tri(g, h, p + Up(height), top);
                 if(height>4.2f && i%4==0 && radius>5 && Abs(c.x-12)>4.7f)
-                    Tuft(m,c,.73f+.43f*Cos(i*.728f+phase),i*2.14f,false);
+                    using(m.Group(c))Tuft(m,c,.73f+.43f*Cos(i*.728f+phase),i*2.14f,false);
             }
         }
 

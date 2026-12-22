@@ -66,7 +66,12 @@ namespace ShaderLabCourse.Showcase
             lastWeather=(int)weather;
             session.voyage.Weather.Select(lastWeather);
             var args=System.Environment.GetCommandLineArgs();
-            if(System.Array.IndexOf(args,"-occlusion")>=0)
+            if(System.Array.IndexOf(args,"-lod")>=0)
+            {
+                EnterReef();
+                ShowDetail();
+            }
+            else if(System.Array.IndexOf(args,"-occlusion")>=0)
             {
                 EnterReef();
                 ShowSample();
@@ -109,7 +114,7 @@ namespace ShaderLabCourse.Showcase
             {
                 if(touring)flight.PointerEvent(Event.current);
                 if(Event.current.type==EventType.Repaint)
-                    session.panel.Scope(views,touring && flight.Free,views.Frozen);
+                    session.panel.Scope(views,touring && flight.Free,views.Frozen,touring?flight.DetailRange:0);
                 return;
             }
             if(OnLand && watch==Watch.None)
@@ -148,6 +153,15 @@ namespace ShaderLabCourse.Showcase
         }
 
         int sampleIndex;
+        int detailIndex;
+        void ShowDetail()
+        {
+            if(!touring || flight.DetailRange<=0)detailIndex=0;
+            views.ResetInspection();
+            views.Inspect=true;
+            if(!touring)SwitchCamera();
+            flight.DetailView(detailIndex++,false);
+        }
         V lockedEye;
         Quaternion lockedAim;
         float lockedLens;
@@ -166,6 +180,12 @@ namespace ShaderLabCourse.Showcase
                 views.ResetInspection();
                 return;
             }
+            if(Input.GetKeyDown(KeyCode.L))
+            {
+                if(OnLand)EnterReef();
+                ShowDetail();
+                return;
+            }
             if(Input.GetKeyDown(KeyCode.F5))
             {
                 if(OnLand)EnterReef();
@@ -181,11 +201,12 @@ namespace ShaderLabCourse.Showcase
             if(Input.GetKeyDown(KeyCode.F4))
             {
                 views.Inspect=true;
-                views.Reference=!views.Reference;
+                if(touring && flight.DetailRange>0)views.FullDetail=!views.FullDetail;
+                else views.Reference=!views.Reference;
             }
             if(!Input.GetKeyDown(KeyCode.F3))return;
             views.Inspect=true;
-            views.Reference=false;
+            views.Reference=views.FullDetail=false;
             if(views.Frozen)
             {
                 views.Frozen=false;
@@ -232,7 +253,7 @@ namespace ShaderLabCourse.Showcase
             if(!touring && UpdateDawn(dt))return;
             if(watch==Watch.None && Input.GetKeyDown(KeyCode.F10) && (touring || session.CanTour))
             {
-                views.Frozen=views.Reference=false;
+                views.Frozen=views.Reference=views.FullDetail=false;
                 if(!touring)SwitchCamera();
                 flight.CoastView(coastView++);
                 Draw(clock,view.aspect,0,true,true);
@@ -254,6 +275,7 @@ namespace ShaderLabCourse.Showcase
                 if(watch!=Watch.None && Input.GetKeyDown(KeyCode.H))hideCloudKeys=!hideCloudKeys;
                 if(WatchingSong)song.Navigate(flight,ref clock,ref hold,dt,view.aspect);
                 else flight.Control(clock,dt,watchingClouds);
+                if(flight.DetailRange<=0)views.FullDetail=false;
                 Draw(clock,view.aspect,dt,false,true);
                 session.TourSound(dt,atmosphere.Squall,world.Wind.y*12,hold);
                 song?.Sound(clock,session.score.Muted?0:music,hold);
@@ -358,7 +380,7 @@ namespace ShaderLabCourse.Showcase
             views.Set(projection*CoastVisibility.CameraSpace(eye,aim),
                 lightProjection*CoastVisibility.CameraSpace(pivot+sun*225,lightLook),
                 eye,look,Atan(half*aspect),inside?null:world.Walls,atSea,
-                new V(world.Vessel.x,5,world.Vessel.y));
+                new V(world.Vessel.x,5,world.Vessel.y),h/(2*half));
             var id=Matrix4x4.identity;
             void Common(MaterialPropertyBlock target)
             {

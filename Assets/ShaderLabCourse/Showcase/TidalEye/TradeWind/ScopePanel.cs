@@ -94,7 +94,49 @@ namespace ShaderLabCourse.Showcase.TradeWind
             scopeChart.Apply(false,false);
         }
 
-        public void Scope(CoastVisibility views,bool free,bool frozen)
+        void DetailPanel(CoastVisibility v,float range)
+        {
+            const TextAnchor left=TextAnchor.MiddleLeft,right=TextAnchor.MiddleRight;
+            Color back=new Color32(6,23,39,231);
+            var accent=v.FullDetail?Gold:Mint;
+            Stripe(191,200,334,350,0,back);
+            Stripe(191,26,334,2,0,accent);
+            Text(42,54,"主港钟楼",22,Cream,title,left,false);
+            Text(340,54,RoundToInt(range)+" 米",20,Cream,body,right,false);
+            string level=v.HarborLevel==0?"近景":v.HarborLevel==1?"中景":"远景";
+            Text(42,88,v.FullDetail?"固定最高细节":"自动切换细节",16,accent,body,left,false);
+            Text(340,88,level+"   LOD "+v.HarborLevel,17,accent,body,right,false);
+            Stripe(191,112,296,1,0,new Color32(79,105,125,255));
+            void Row(float y,string caption,int faces,Color tint)
+            {
+                Text(42,y,caption,17,tint,body,left,false);
+                Text(340,y,faces.ToString("N0"),20,Cream,number,right,false);
+            }
+            Text(42,138,"港镇  当前 / 最高",15,Cream,body,left,false);
+            Text(340,138,v.HarborSubmitted.ToString("N0")+" / "+v.HarborOriginal.ToString("N0"),18,accent,number,right,false);
+            Stripe(191,164,296,1,0,new Color32(79,105,125,255));
+            Text(42,187,"全景统计",15,ScopeOutside,body,left,false);
+            Text(340,187,"三角形数",15,ScopeOutside,body,right,false);
+            Row(219,"视锥外跳过",v.OutsideFull,ScopeOutside);
+            Row(251,"被实体挡住",v.HiddenFull,ScopeHidden);
+            Row(283,"远近分级省下",v.DetailSaved,accent);
+            Stripe(191,309,296,1,0,new Color32(79,105,125,255));
+            Row(338,"实际提交",v.MainSubmitted,Cream);
+            string toggle=v.FullDetail?"F4  恢复自动":"F4  对照最高细节";
+            if(width>=714)
+            {
+                Stripe(width/2,height-41,687,44,0,back);
+                Text(width/2,height-41,"L  换距离       滚轮  推拉镜头       "+toggle+"       Esc  回船",18,Cream,body,TextAnchor.MiddleCenter,false);
+            }
+            else
+            {
+                Stripe(width/2,height-46,340,62,0,back);
+                Text(width/2,height-58,"L  换距离     滚轮  推拉镜头",17,Cream);
+                Text(width/2,height-33,toggle+"     Esc  回船",17,Cream);
+            }
+        }
+
+        public void Scope(CoastVisibility views,bool free,bool frozen,float range=0)
         {
             scale=TideOverlay.Scale;
             if(scale<=0)return;
@@ -103,6 +145,12 @@ namespace ShaderLabCourse.Showcase.TradeWind
             width=Screen.width/scale;height=Screen.height/scale;
             alpha=1;
             Color previous=GUI.color;
+            if(range>0)
+            {
+                DetailPanel(views,range);
+                GUI.color=previous;
+                return;
+            }
             Color bg=new Color32(5,20,37,233);
             Color accent=views.Reference?(Color)ScopeHidden:frozen?Gold:Mint;
             const TextAnchor left=TextAnchor.MiddleLeft,right=TextAnchor.MiddleRight;
@@ -160,7 +208,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 Text(mid,y0,s,17,color,body,TextAnchor.MiddleCenter,false);
                 y0+=25;
             }
-            string a="F2  隐藏面板      "+lockHint,b=modeHint+"      F5  切换样例";
+            string a="F2  隐藏面板     "+lockHint,b=modeHint+"     F5  切换样例     L  远近";
             if(narrow){Hint(a,Cream);Hint(b,Cream);}else Hint(a+"      "+b,Cream);
             if(free)Hint(frozen?"锁定中，画面缺口代表原视角未提交的区域     F4  对比     Esc  退出":
                 "WASD  移动     Q E  升降     拖动环视     Esc  回船",Mint);

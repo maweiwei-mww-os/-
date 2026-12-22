@@ -53,8 +53,10 @@ namespace ShaderLabCourse.Showcase.TradeWind
         }
         static void Fan(InkMesh m,V root,float radius,float seed)
         {
+            using var cluster=m.Group(root);
             for(int i=0;i<9;i++)
             {
+                using var leaves=m.Detail(i<5?2:i<7?1:0);
                 float a=seed+i*2.39996f, u=i/9f;
                 Frond(m,root,a,radius*(.88f-.38f*u),radius*(.12f+.89f*u+.11f*Sin(7*a)),radius*(.15f-.054f*u),false);
             }
@@ -64,10 +66,12 @@ namespace ShaderLabCourse.Showcase.TradeWind
             m.Rod(bend,crown,radius*.031f,"236775",5,radius*.022f);
             for(int j=0;j<7;j++)
             {
+                using var petals=m.Detail(j%2==0?2:1);
                 float a=seed+2*PI*j/7;
                 Frond(m,crown,a,radius*.46f,radius*(.22f+.14f*Sin(a*3)),radius*.13f,true);
             }
             Seed(m,crown+Y*.084f*radius,.13f*radius,"71FCE6",-6);
+            using var motes=m.Detail(0);
             for(int j=0;j<4;j++)
             {
                 V mote=crown+Axis(j*1.62f+seed)*radius*(.33f+j*.15f)+Y*radius*(.47f+.43f*Abs(Sin(seed+j*6.7f)));

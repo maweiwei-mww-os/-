@@ -17,6 +17,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
 
         public static void Build(InkMesh m)
         {
+            using var tower=m.Building(track:true);
             void Course(float y,float size,float h,string color,float kind=Stone)
                 =>m.Box(At(y),new V(size,h,size),color,0,kind);
             Course(13.43f,5.16f,15.26f,"E9B57D",Lime);
@@ -36,6 +37,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 var end=n+u;
                 // Continuous corner pilasters frame both adjacent dials.
                 m.Box(At(13.84f)+end*2.39f,new V(.71f,14.04f,.71f),"F2D2A1",0,Stone);
+                using(m.Detail(1))
                 for(int i=0;i<6;i++)
                     m.Box(At(7.21f+i*1.44f)+end*2.45f,new V(.72f,.42f,.72f),Sand,0,Stone);
                 for(int i=-1;i<=1;i+=2)
@@ -43,6 +45,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
                     var foot=At(11.25f)+n*2.61f+u*(.67f*i);
                     m.Quad(foot-u*.32f,foot+u*.32f,foot+u*.32f+Y*2.91f,foot-u*.32f+Y*2.91f,Slate);
                     m.Rod(foot+Y*2.91f,foot+Y*2.91f+n*.022f,.32f,Slate,10);
+                    using(m.Detail(0))
                     for(int k=0;k<7;k++)
                     {
                         V louvre=foot+Y*(.26f+k*.4f)+n*.032f;
@@ -63,18 +66,33 @@ namespace ShaderLabCourse.Showcase.TradeWind
 
         static void Dial(InkMesh m,V p,V n,V u)
         {
+            using var dial=m.Group(p);
             // A raised stone surround, bevelled bezel and indigo enamel face.
-            m.Rod(p-n*.035f,p+n*.11f,2.03f,Ivory,32,1.96f,Stone);
-            m.Rod(p+n*.09f,p+n*.18f,1.89f,Bronze,32,1.85f,Copper);
-            m.Rod(p+n*.17f,p+n*.22f,1.79f,Gold,32,1.76f,Copper);
-            m.Rod(p+n*.21f,p+n*.24f,1.65f,Slate,32);
+            using(m.Detail(0))
+            {
+                m.Rod(p-n*.035f,p+n*.11f,2.03f,Ivory,32,1.96f,Stone);
+                m.Rod(p+n*.09f,p+n*.18f,1.89f,Bronze,32,1.85f,Copper);
+                m.Rod(p+n*.17f,p+n*.22f,1.79f,Gold,32,1.76f,Copper);
+                m.Rod(p+n*.21f,p+n*.24f,1.65f,Slate,32);
+            }
             V Axis(float angle)=>u*Sin(angle)+Y*Cos(angle);
+            // Keep the same dial radius, centre and hand depths. Replace
+            // the four overlapping bronze cylinders with one enamel inlay.
+            using(m.Detail(2,1))
+            for(int j=0;j<20;j++)
+            {
+                V a=Axis(j*PI/10),b=Axis((j+1)%20*PI/10);
+                V rim=p+n*.11f,face=p+n*.24f;
+                m.Quad(rim+a*1.96f,rim+b*1.96f,face+b*1.65f,face+a*1.65f,Ivory,Stone);
+                m.Tri(face,face+a*1.65f,face+b*1.65f,Slate);
+            }
             for(int j=0;j<12;j++)
             {
                 float a=j*PI/6;
                 var r=Axis(a);
                 var s=Axis(a+PI*.5f);
                 bool cardinal=j%3==0;
+                using var tick=m.Detail(cardinal?2:1);
                 V origin=p+n*.26f;
                 V mid=origin+r*1.39f;
                 V w=s*(cardinal?.14f:.078f);
@@ -90,7 +108,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
             }
             Hand(-PI*.31f,1.04f,.134f,.284f);
             Hand(PI*.33f,1.36f,.091f,.31f);
-            m.Rod(p+n*.313f,p+n*.384f,.151f,Gold,10,.12f,Copper);
+            using(m.Detail(1))m.Rod(p+n*.313f,p+n*.384f,.151f,Gold,10,.12f,Copper);
         }
 
         static void Arch(InkMesh m,V n,V u)
@@ -127,6 +145,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 m.Quad(d,c,Top(c),Top(d),"CA976C",Stone);
                 // Project alternating voussoirs onto the arch. Their outside
                 // corners meet the cornice at the centre of the opening.
+                using var bevel=m.Detail(1);
                 float lip=front+(j==5 || j==6?.191f:.113f);
                 V lo=Arc(j,lip,radius), hi=Arc(j+1,lip,radius);
                 var l=Arc(j,lip,1.93f); var r=Arc(j+1,lip,1.93f);
@@ -134,6 +153,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
                 m.Quad(lo,hi,b,a,Sand,Stone);
                 m.Quad(l,r,Arc(j+1,front,1.93f),Arc(j,front,1.93f),Sand,Stone);
             }
+            using(m.Detail(0))
             for(int k=-4;k<=4;k++)
                 m.Box(Point(k*.59f,25.54f,2.74f),new V(.27f,.33f,.27f),Ivory,0,Stone);
         }
@@ -168,6 +188,7 @@ namespace ShaderLabCourse.Showcase.TradeWind
                     m.Quad(start,base0+b*r[k-1],base1+b*r[k],end,k==2?"215658":sheet,Copper);
                     if(j%2==0)
                     {
+                        using var rib=m.Detail(1);
                         V w=V.Cross(a,Y)*.057f;
                         V lift=(a+Y*.64f)*.074f;
                         m.Quad(start-w,start+lift,end+lift,end-w,"9CC1A2",Copper);

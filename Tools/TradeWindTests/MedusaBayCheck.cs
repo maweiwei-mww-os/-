@@ -12,10 +12,11 @@ public static class MedusaBayCheck
         const string path="Assets/Showcase/TidalEye/TidalEye.unity";
         var args=Environment.GetCommandLineArgs();
         string mode=args[Array.IndexOf(args,"-bayMode")+1];
-        bool scope=mode=="scope" || mode=="scopebuild";
+        bool lod=mode=="lod" || mode=="lodbuild";
+        bool scope=mode=="scope" || mode=="scopebuild" || lod;
         bool profile=mode=="coast" || mode=="coastbuild" || scope;
         bool port=mode=="port" || mode=="portbuild" || profile;
-        string folder=scope?"Scope":profile?"Coast":port?"Harbor":"Medusa";
+        string folder=lod?"Detail":scope?"Scope":profile?"Coast":port?"Harbor":"Medusa";
         string dest=Path.GetFullPath("../../output/TradeWind/"+folder);
         Directory.CreateDirectory(dest);
         var scene=UnityEditor.SceneManagement.EditorSceneManager.OpenScene(path);
@@ -28,7 +29,7 @@ public static class MedusaBayCheck
                 Debug.Log("MedusaBayCheck: "+msg.severity+" "+msg.file+" "+msg.line+" "+msg.message);
             if(ShaderUtil.ShaderHasError(shader))throw new Exception("Reef shader error");
         }
-        if(mode!="build" && mode!="final" && mode!="portbuild" && mode!="coastbuild" && mode!="scopebuild")return;
+        if(mode!="build" && mode!="final" && mode!="portbuild" && mode!="coastbuild" && mode!="scopebuild" && mode!="lodbuild")return;
         PlayerSettings.companyName="TradeWind";PlayerSettings.productName="Trade Wind";
         PlayerSettings.runInBackground=false;
         PlayerSettings.defaultScreenWidth=1600;PlayerSettings.defaultScreenHeight=900;
