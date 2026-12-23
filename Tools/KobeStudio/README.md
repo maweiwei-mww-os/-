@@ -1,30 +1,47 @@
 # Kobe Studio 球鞋材质实验
 
-在 Unity 打开 `Assets/ShaderLabCourse/Showcase/KobeStudio/KobeStudio.unity`，进入 Play 并点一下 Game 窗口。场景单独运行，不修改《追风号》的章节、存档和启动场景。
+在 Unity 2022.3 中打开 `Assets/ShaderLabCourse/Showcase/KobeStudio/KobeStudio.unity`，进入 Play 并点一下 Game 窗口。场景单独运行，不更改《追风号》的章节、存档或启动场景。Windows 版从 `output/KobeStudio/KobeStudio.exe` 启动。
 
-| 快捷键 | 鞋款和实物参考 | 本次重点 |
+| 按键 | 鞋款与实物参考 | 建议观察的部位 |
 | --- | --- | --- |
-| 4 | [Kobe 4 Protro Philly，FQ3545-400](https://www.nike.com/my/launch/t/kobe-4-protro-philly-basketball-shoes-na) | 蓝色分区、红白鞋带、星纹鞋领和白色飞线 |
-| 5 | [Kobe 5 Protro Caitlin Clark Indiana Fever，IM3207-400](https://www.nicekicks.com/caitlin-clark-nike-kobe-5-pe-indiana-fever-im3207-400/) | 午夜蓝拼接、红色鞋带、黄红渐变勾边和后跟 |
-| 6 | [Kobe 6 Protro Reverse Grinch，FV4921-600](https://www.nike.com/tw/launch/t/kobe-6-protro-reverse) | 亮红鳞片、黑勾、电光绿鞋带 |
+| 4 | [Kobe 4 Protro Philly，FQ3545-400](https://www.nike.com/sg/launch/t/kobe-4-protro-philly-basketball-shoes-na) | 蓝色漆皮后跟、24 压印、红白鞋带、星纹鞋领、红蓝白外底 |
+| 5 | [Kobe 5 Protro Caitlin Clark Indiana Fever，IM3207-400](https://www.nicekicks.com/caitlin-clark-nike-kobe-5-pe-indiana-fever-im3207-400/) | 窄足弓、渐变勾边、金红后跟、前掌内侧红色橡胶 |
+| 6 | [Kobe 6 Protro Reverse Grinch，FV4921-600](https://www.nike.com/id/launch/t/kobe-6-protro-reverse) | 鳞片、后跟双凹窗、网状外底、绿色后掌标志 |
 
-左键拖动旋转鞋子，上下拖到极限可以俯视或查看外底。右键左右拖动改变灯光方向。滚轮缩放，空格开关匀速旋转，方向键切款，R 复位，H 隐藏操作提示。Windows 版按 Esc 退出。三款沿用相同视角和灯光，便于切换比较。
+左键拖动旋转，右键左右拖动移动主灯，滚轮缩放，空格开关匀速旋转。方向键切款，B 切换背景，R 复位，H 隐藏提示，Esc 退出 Windows 版。切款时保留当前视角和灯光。
 
-## 按图做材质
+| 按键 | 1 | 2 | 3 | 7 | 8 | 9 | 0 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 视角 | 外侧 | 内侧 | 俯视 | 外底 | 后跟 | 正面 | 斜视 |
 
-概念图是造型和灯光参考。程序运行时用数学曲线构建网格和材质，不加载参考照片。鞋楦宽度、领口、内侧和底纹由侧视资料估算，后跟签名等细节未复原。这里没有实物扫描或鞋厂版型数据。
+## 还原方式和局限
 
-1. 在 `Shoe.cs` 中把总长归一化为 1，从鞋头到后跟采样截面。鞋底沿 `Rim` 贴合，鞋带沿 `Upper` 找到两侧鞋眼。转到顶视角可以看清鞋带在交叉处的高低差。
-2. `Insignia.cs` 用三次贝塞尔曲线描述勾形轮廓，在运行时生成距离场。5 代只给边缘着色，6 代先计算鳞片，再让同一套凹凸跨过黑勾。试着只转动右键灯光，观察勾内和勾外的亮点。
-3. `Resources/Surface.hlsl` 的 `snake` 给每个鳞片单元一个中心偏移和边缘坡度。`emboss` 根据屏幕相邻像素的位置差、高度差求表面斜率，用它扰动法线。改变 `crimson` 里的高度系数会改变反光，鞋的最外轮廓仍由网格决定。
-4. `Resources/KobeForm.shader` 分别从灯光和观察者方向绘制深度，再计算阴影、局部接触暗部和柔光箱反射。地面阴影用足迹近似。停止自动旋转后，视角和光照不变时复用已渲染的画面。
+- `Planform.cs` 每隔鞋长的 2% 记录一次外底两条边线，插值得到偏心量和宽度。`Shoe.cs` 沿鞋长生成截面，鞋领内衬与开口共用边界。
+- `Sole.cs` 分开描述内外侧起翘与足弓。`Resources/Outsole.hlsl` 在顶点阶段改变底面高度，在片元阶段表现细纹。`Heel.cs` 和 `Lacing.cs` 生成后跟护片、回边、鞋眼、鞋舌与交错鞋带。
+- `SampleMaps.cs` 从每款五张商品图提取内外侧面、俯视、后跟和外底材质。运行时使用固定在网格上的贴图与 HLSL 着色。照明、投影、接触暗部和高光会随视角或灯位改变。原照片的一部分光影也会保留在贴图中。
+- 每款单鞋做了一个可旋转模型。原图没有提供实物扫描、鞋厂版型或逐点深度。鞋楦截面、鞋舌厚度、鞋内结构、签名位置和沟槽深度仍为估算。正面和斜视图仅供检查造型。
 
-## 后台验证
+## 从源码还原本地材质
 
-在仓库根目录使用 PowerShell 调用本机安装的编辑器。将下方路径换成实际路径可在其他电脑运行。
+商品图和从中采样的贴图仅保存在本地，仓库包含几何、着色器、采样工具和来源。未准备贴图时场景会提示并使用简化程序材质。准备好贴图的 Windows 版可以直接离线运行。
+
+在 Windows 仓库根目录执行以下命令。第一行读取对应商品图集并生成 12 个本地材质文件，第二行在隔离工程内用 Unity 实际绘制。已有本地商品图时可去掉第一行中的 `-FetchReference`，只执行本地采样。
 
 ```powershell
-& ./Tools/KobeStudio/Test-KobeStudio.ps1 -Editor 'D:/unityeditor2/2022.3.60f1c1/Editor/Unity.exe' -Mode preview
+& ./Tools/KobeStudio/Prepare-Study.ps1 -FetchReference
+& ./Tools/KobeStudio/Test-KobeStudio.ps1 -Editor 'D:/unityeditor2/2022.3.60f1c1/Editor/Unity.exe' -Mode build
 ```
 
-测试使用 `tmp/KobeTestStudio` 临时工程，将 Unity GPU 输出写入 `output/KobeStudio`。三款使用统一灯位，保存侧面图、斜视图和检查视图。程序分别改变角度、灯光、缩放并检测像素差，再回到原始参数检查稳定性。`-Mode build` 通过检查后额外构建 Windows 版。
+也可以通过 `-ReferenceRoot` 指定对应的本地图集目录。网页对照使用默认的 `tmp/KobeReferences/views`。图片按下表命名，保存为方形 JPG。采样坐标与表中的原图尺寸和裁切一致。
+
+| 款式 | 外侧 | 内侧 | 俯视 | 外底 | 后跟 | 边长 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 4 | 4-0.jpg | 4-2.jpg | 4-3.jpg | 4-1.jpg | 4-4.jpg | 1440 |
+| 5 | 5-1.jpg | 5-2.jpg | 5-3.jpg | 5-7.jpg | 5-5.jpg | 1080 |
+| 6 | 6-0.jpg | 6-2.jpg | 6-3.jpg | 6-1.jpg | 6-4.jpg | 1440 |
+
+## 查看结果
+
+`-Mode preview` 仅输出截图与对照页。`-Mode build` 额外构建 Windows 版。验证工具在 `tmp/KobeTestStudio` 内运行，检查各款切换、相机旋转、灯位、缩放、重复渲染和七个固定视角的画面是否有效。像素检查无法判断与实物的相似程度。
+
+打开 `output/KobeStudio/Compare.html`，按 4、5、6 切款，左右键切换角度。使用“滑动对照”检查轮廓差异。商品图和渲染的机位、焦距与照明有差别。`Study4.png`、`Study5.png`、`Study6.png` 各有七个实机视角，`Details.png` 按代数排列外底、后跟和正面图。

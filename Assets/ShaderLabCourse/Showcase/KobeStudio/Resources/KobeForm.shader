@@ -5,6 +5,8 @@ Shader "ShaderLabCourse/Showcase/KobeForm"
         Cull Off
         HLSLINCLUDE
         #include "UnityCG.cginc"
+        #include "Outsole.hlsl"
+        float _Paper;
         float4x4 _Pose, _Studio;
         float4 _Window; // aspect ratio, magnification, shoe number, frame height
         float3 pivot() {return float3(.5,.244,0);}
@@ -18,8 +20,8 @@ Shader "ShaderLabCourse/Showcase/KobeForm"
             #endif
             return float4(p.xy,z,1);
         }
-        struct App {float4 p:POSITION; float3 n:NORMAL; float3 uv:TEXCOORD0; float4 dye:COLOR;};
-        struct Lit {float4 pos:SV_POSITION; float3 p:TEXCOORD0; float3 n:TEXCOORD1; float3 uv:TEXCOORD2; float3 color:TEXCOORD3;};
+        struct App {float4 p:POSITION; float3 n:NORMAL; float3 uv:TEXCOORD0; float4 dye:COLOR; float2 station:TEXCOORD1;};
+        struct Lit {float4 pos:SV_POSITION; float3 p:TEXCOORD0; float3 n:TEXCOORD1; float3 uv:TEXCOORD2; float3 color:TEXCOORD3; float2 station:TEXCOORD4;};
         struct Flat {float4 pos:SV_POSITION;float2 q:TEXCOORD0;};
         float4 finish(float3 c)
         {
@@ -39,7 +41,7 @@ Shader "ShaderLabCourse/Showcase/KobeForm"
             #pragma fragment depthPS
             float4 depthVS(App i,out float d:TEXCOORD0):SV_POSITION
             {
-                float3 q=mul((float3x3)_Studio,i.p.xyz-pivot());
+                float3 q=mul((float3x3)_Studio,TreadDeform(i.p.xyz,i.uv)-pivot());
                 d=q.z+.5;
                 q.xy*=1.64;
                 return clipPoint(q);
@@ -88,8 +90,10 @@ Shader "ShaderLabCourse/Showcase/KobeForm"
                 plane+=ray*(.244+plane.y)/max(.055,-ray.y);
                 float lateral=abs(plane.z)/(.156+max(0.,-ray.y)*.033);
                 float s=pow(abs(plane.x)/.478,4.)+lateral*lateral;
-                float floorShadow=.61*exp(-s*1.14)+.57*exp(-s*.52);
-                c*=1.-min(.925,lerp(.55*shade+.37*close,floorShadow,smoothstep(.086,.26,-ray.y)))*(1.-contact);
+                float floorShadow=(.6*exp(-s*1.14)+.47*exp(-s*.84))*(1.-.73*smoothstep(.27,.96,-ray.y));
+                float shadow=min(.925,lerp(.55*shade+.37*close,floorShadow,smoothstep(.086,.26,-ray.y)))*(1.-contact);
+                float3 paper=float3(.969,.969,.968)-.041*dot(q,q)+.003*grain;
+                c=lerp(c*(1.-shadow),paper*(1.-shadow*.765),_Paper);
                 return finish(c);
             }
             ENDHLSL
@@ -105,13 +109,13 @@ Shader "ShaderLabCourse/Showcase/KobeForm"
             Lit formVS(App i)
             {
                 Lit o;
-                float3 q=mul((float3x3)_Pose,i.p.xyz-pivot());
+                float3 q=mul((float3x3)_Pose,TreadDeform(i.p.xyz,i.uv)-pivot());
                 q.xy*=_Window.y/float2(_Window.x,1);
                 o.pos=clipPoint(q);
                 #if UNITY_UV_STARTS_AT_TOP
                 o.pos.y=-o.pos.y;
                 #endif
-                o.uv=i.uv;o.p=i.p.xyz;o.n=i.n;o.color=i.dye.rgb;
+                o.station=i.station;o.uv=i.uv;o.p=TreadDeform(i.p.xyz,i.uv);o.n=i.n;o.color=i.dye.rgb;
                 return o;
             }
             #include "Surface.hlsl"
@@ -127,7 +131,7 @@ Shader "ShaderLabCourse/Showcase/KobeForm"
             #pragma fragment contactPS
             float4 contactVS(App i,out float d:TEXCOORD0):SV_POSITION
             {
-                float3 q=mul((float3x3)_Pose,i.p.xyz-pivot());
+                float3 q=mul((float3x3)_Pose,TreadDeform(i.p.xyz,i.uv)-pivot());
                 d=q.z+.5;
                 q.xy*=1.64;
                 return clipPoint(q);

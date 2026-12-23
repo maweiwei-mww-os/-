@@ -14,29 +14,30 @@ namespace KobeStudio
         public readonly int Model;
         readonly List<V> xyz = new List<V>(95000);
         readonly List<V> uv = new List<V>(95000);
+        readonly List<Vector2> station = new List<Vector2>(95000);
         readonly List<Color32> dye = new List<Color32>(95000);
         readonly List<int> indices = new List<int>(480000);
         readonly float[] rim, height;
-        static readonly float[] RimX={0,.04f,.12f,.24f,.36f,.46f,.56f,.68f,.78f,.89f,.97f,1};
+        readonly Planform profile;
+        static readonly float[] RimX={0,.014f,.04f,.1f,.2f,.27f,.315f,.36f,.382f,.414f,.46f,.56f,.68f,.776f,.825f,.86f,.93f,.97f,1};
         static readonly float[] HeightX={0,.014f,.038f,.078f,.145f,.20f,.24f,.32f,.4f,.50f,.57f,.62f,.66f,.69f,.75f,.825f,.855f,.90f,.944f,.957f,.97f,.984f,.996f,1};
-        static readonly float[] BreadthX={0,.007f,.025f,.055f,.105f,.16f,.24f,.32f,.4f,.49f,.60f,.75f,.825f,.89f,.94f,.975f,.993f,1};
-        static readonly float[] Breadth={0,.051f,.091f,.128f,.157f,.175f,.182f,.185f,.176f,.157f,.143f,.143f,.146f,.14f,.116f,.079f,.041f,0};
         public Shoe(int generation)
         {
             Model=generation;
+            profile=new Planform(Model);
             switch(Model)
             {
                 case 4:
-                    rim=new[]{.13f,.102f,.094f,.09f,.09f,.078f,.084f,.093f,.102f,.11f,.12f,.116f};
-                    height=new[]{.13f,.166f,.185f,.195f,.199f,.202f,.207f,.24f,.27f,.302f,.342f,.377f,.39f,.398f,.388f,.346f,.34f,.352f,.353f,.329f,.306f,.213f,.127f,.116f};
+                    rim=new[]{0.142f,0.129f,0.113f,0.098f,0.09f,0.091f,0.094f,0.099f,0.078f,0.08f,0.083f,0.091f,0.094f,0.101f,0.107f,0.11f,0.118f,0.123f,0.125f};
+                    height=new[]{0.142f,0.17f,0.189f,0.199f,0.203f,0.211f,0.222f,0.245f,0.272f,0.318f,0.353f,0.39f,0.409f,0.403f,0.378f,0.337f,0.331f,0.352f,0.374f,0.345f,0.3f,0.216f,0.168f,0.125f};
                     break;
                 case 5:
-                    rim=new[]{.128f,.118f,.093f,.082f,.081f,.092f,.115f,.118f,.105f,.109f,.12f,.124f};
-                    height=new[]{.128f,.158f,.173f,.182f,.193f,.202f,.211f,.235f,.269f,.31f,.344f,.38f,.39f,.39f,.377f,.362f,.36f,.374f,.36f,.343f,.297f,.211f,.164f,.124f};
+                    rim=new[]{0.163f,0.126f,0.111f,0.102f,0.101f,0.108f,0.113f,0.119f,0.115f,0.092f,0.091f,0.094f,0.103f,0.114f,0.133f,0.162f,0.133f,0.119f,0.117f};
+                    height=new[]{0.163f,0.168f,0.188f,0.2f,0.214f,0.225f,0.238f,0.252f,0.284f,0.325f,0.36f,0.386f,0.394f,0.381f,0.335f,0.316f,0.332f,0.378f,0.359f,0.323f,0.285f,0.189f,0.138f,0.117f};
                     break;
                 default:
-                    rim=new[]{.134f,.095f,.082f,.078f,.105f,.109f,.098f,.104f,.11f,.112f,.115f,.115f};
-                    height=new[]{.134f,.167f,.178f,.184f,.19f,.195f,.2f,.231f,.262f,.305f,.338f,.366f,.375f,.383f,.36f,.331f,.328f,.375f,.35f,.326f,.302f,.246f,.166f,.115f};
+                    rim=new[]{0.19f,0.164f,0.152f,0.135f,0.118f,0.111f,0.111f,0.117f,0.141f,0.143f,0.138f,0.127f,0.115f,0.115f,0.116f,0.116f,0.119f,0.124f,0.123f};
+                    height=new[]{0.19f,0.196f,0.214f,0.221f,0.232f,0.238f,0.249f,0.272f,0.288f,0.332f,0.369f,0.388f,0.408f,0.402f,0.356f,0.307f,0.307f,0.356f,0.379f,0.353f,0.316f,0.25f,0.146f,0.123f};
                     break;
             }
         }
@@ -51,26 +52,48 @@ namespace KobeStudio
             float m=dx*(y[i+1]-y[l])/(x[i+1]-x[l]),n=dx*(y[r]-y[i])/(x[r]-x[i]);
             return Lerp(y[i],y[i+1],a*a*(3-2*a))+a*(1-a)*(m*(1-a)-n*a);
         }
-        public float Width(float x)=>Max(0,Curve(BreadthX,Breadth,x))*(Model==4?1.018f:Model==5?.976f:1f);
-        public float Center(float x)=>.024f*Exp(-90*(x-.04f)*(x-.04f))-.013f*Exp(-48*(x-.36f)*(x-.36f));
+        public float Width(float x)=>profile.Width(x);
+        public float Center(float x)=>profile.Center(x);
         public float Rim(float x)=>Curve(RimX,rim,x);
-        public float Crown(float x)=>Curve(HeightX,height,x);
+        public float Crown(float x)
+        {
+            // Round the back lip into the sock liner. At the heel pole the two
+            // collar halves meet, so the last sample defines the notch height.
+            float y=Curve(HeightX,height,x);
+            float rise=Model==4?.014f:Model==5?.026f:-.012f;
+            return y+rise*Exp(-Pow((x-.954f)/.010f,2));
+        }
 
         // The collar wraps round a separate hollow lining. A smooth incision makes the throat
         // deeper towards the heel and leaves the under-tongue surface intact at the forefoot.
         static float Opening(float x)
         {
             float q=(x-.807f)/.144f;
-            return .409f*Sqrt(Max(0,1-q*q));
+            return .593f*Sqrt(Max(0,1-q*q));
         }
         public V Upper(float x,float f)
         {
-            float a=Abs(f)*PI*.5f, h=Pow(Max(0,Cos(a)),.71f);
-            float e=Rim(x)-.009f;
-            float wing=SmoothStep(0,1,(x-.54f)/.12f)*SmoothStep(0,1,(.743f-x)/.070f);
-            float y=Lerp(e,Crown(x),h)+.031f*wing*Exp(-36*Pow(Abs(f)-.39f,2));
-            float z=Width(x)*Sin(a)*(.965f-.069f*h);
-            return new V(x+.006f*Exp(-134*x)*h,y,Center(x)+Sign(f)*z);
+            float opening=Opening(x);
+            float arch=SmoothStep(0,1,(x-.451f)/.177f)*SmoothStep(0,1,(.763f-x)/.093f);
+            float a=Abs(f)*PI*.5f, h=Pow(Clamp01(Cos(a)/Cos(opening*PI*.5f)),Lerp(.47f,.19f,arch)+.26f*opening);
+            float e=Rim(x)-.006f;
+            float wing=SmoothStep(0,1,(x-.573f)/.085f)*SmoothStep(0,1,(.696f-x)/.031f);
+            float y=Lerp(e,Crown(x),h)+.010f*wing*Exp(-36*Pow(Abs(f)-.39f,2));
+            float waist=Exp(-115*Pow(x-.545f,2));
+            float z=Width(x)*Sin(a)*(.96f-.079f*h+.051f*opening-.049f*h*waist);
+            float v=Sign(f)*z;
+            float toe=.009f*Exp(-79*x)*h;
+            return new V(x+toe,y,Center(x)+v);
+        }
+        public V AtHeight(float x,float y,float side)
+        {
+            float lo=Opening(x),hi=1;
+            for(int i=0;i<12;i++)
+            {
+                float f=(lo+hi)*.5f;
+                if(Upper(x,side*f).y>y)lo=f; else hi=f;
+            }
+            return Upper(x,side*(lo+hi)*.5f);
         }
         V Shell(float x,float side,float v)
         {
@@ -93,35 +116,17 @@ namespace KobeStudio
                 {
                     V a=Lip(u);
                     float angle=(u-.5f)*PI;
-                    float inset=.014f*Sin(PI*v)+.012f*(1-Exp(-v*60));
+                    float inset=.014f*Sin(PI*v)+.013f*(1-Exp(-v*60));
                     a.z-=side*inset*Cos(angle);
                     a.x-=inset*Sin(angle);
-                    a.y=Lerp(a.y-.001f,Rim(a.x)+.001f,v);
+                    a.y=Lerp(a.y-.001f,Rim(a.x)+.004f,v);
                     return a;
                 }
                 int trim=Model==4?0xbc1335:Model==5?0x14182a:0xcc1423;
                 Grid(128,32,2,trim,Inside);
-                Tube(142,14,3,trim,Model==5?.0095f:.0074f,Lip);
-                // A heel stiffener with two machined lips and sculpted side windows.
-                if(Model!=5)
-                {
-                    float top(float x)=>Model==4?.09f+.608f*(x-.594f)-2.6f*Pow(Max(0,x-.872f),2):.099f+.711f*(x-.60f)-3.45f*Pow(Max(0,x-.88f),2);
-                    float start=Model==4?.582f:.6f;
-                    V Brace(float u,float v)
-                    {
-                        float x=Lerp(start,.997f,u);
-                        float y0=Rim(x)-.003f, y1=Min(top(x),Crown(x)-.002f);
-                        float y=Lerp(y0,Max(y0,y1),v);
-                        float f=Acos(Pow(InverseLerp(Rim(x)-.009f,Crown(x),y),1/.71f))*2/PI;
-                        V a=Upper(x,f*side);
-                        a.z+=side*(.0008f+.0064f*Sin(v*PI)+.004f*v)*SmoothStep(0,1,Min(u*17,(1-u)*22));
-                        return a;
-                    }
-                    int c=Model==4?0x143490:0xf72824;
-                    Grid(140,48,4,c,Brace);
-                    Tube(115,9,5,c,.0024f,u=>Brace(u,1));
-                }
+                Tube(142,14,3,trim,Model==5?.0135f:Model==6?.0128f:.011f,Lip);
             }
+            Heel.Build(this);
             Grid(64,4,6,0x161420,(u,v)=>{
                 float x=Lerp(.59f,.99f,u);
                 return new V(x,Rim(x)+.006f,Center(x)+(v*2-1)*Width(x)*.85f);
@@ -137,7 +142,9 @@ namespace KobeStudio
             {
                 float u=(float)i/nx,v=(float)j/ny;
                 int c=rgb(u,v),k=xyz.Count;
-                xyz.Add(surface(u,v));
+                V point=surface(u,v);
+                xyz.Add(point);
+                station.Add(part==1||part==6 ? new Vector2((point.z-Center(point.x))/Max(.00001f,Width(point.x)),Rim(point.x)) : Vector2.zero);
                 uv.Add(new V(u,v,part));
                 dye.Add(new Color32((byte)(c>>16),(byte)(c>>8),(byte)c,255));
                 if(i==0||j==0)continue;
@@ -172,6 +179,7 @@ namespace KobeStudio
             var m=new Mesh{name="Protro "+Model, indexFormat=IndexFormat.UInt32, hideFlags=HideFlags.HideAndDontSave};
             m.SetVertices(xyz);
             m.SetUVs(0,uv);
+            m.SetUVs(1,station);
             m.SetColors(dye);
             m.SetTriangles(indices,0);
             m.RecalculateNormals();

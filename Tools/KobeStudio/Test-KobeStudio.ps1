@@ -11,6 +11,13 @@ $source = Join-Path $repo 'Assets/ShaderLabCourse/Showcase/KobeStudio'
 if (!(Test-Path -LiteralPath "$source/KobeStudio.unity" -PathType Leaf)) {
     throw 'Missing KobeStudio.unity'
 }
+foreach ($model in 4,5,6) {
+    foreach ($zone in 'Rear','Tread','Panel','Deck') {
+        if (!(Test-Path -LiteralPath "$source/Resources/Study/$zone$model.bytes" -PathType Leaf)) {
+            throw 'Run Tools/KobeStudio/Prepare-Study.ps1 before capturing the multi-view material study.'
+        }
+    }
+}
 foreach ($dir in @('Assets/Showcase', 'Assets/Editor', 'Packages', 'ProjectSettings')) {
     New-Item -ItemType Directory -Force -Path (Join-Path $stage $dir) | Out-Null
 }
@@ -50,3 +57,4 @@ Select-String -LiteralPath $log -Pattern '^Kobe |error CS|Shader error|Exception
 if ($process.ExitCode -ne 0 -or !(Select-String -LiteralPath $log -Quiet -Pattern "^Kobe passed $Mode$")) {
     throw "KobeStudio check failed. See $log"
 }
+Copy-Item -LiteralPath "$PSScriptRoot/Compare.html" -Destination "$repo/output/KobeStudio/Compare.html" -Force

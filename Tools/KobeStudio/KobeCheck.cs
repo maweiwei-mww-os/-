@@ -110,6 +110,48 @@ public static class KobeCheck
             Row(5, Draw(5, 0, 86));
             Row(6, Draw(6, 0, -86));
             Save(sheet, "Inspect");
+            var study = new Texture2D(2 * W, H * 3, TextureFormat.RGBA32, false, true);
+            var details = new Texture2D(2 * W, H * 3, TextureFormat.RGBA32, false, true);
+            try
+            {
+                Color32[] Center(Color32[] source)
+                {
+                    var square = new Color32[H * H];
+                    for (int y = 0; y < H; ++y)
+                        Array.Copy(source, y * W + (W - H) / 2, square, y * H, H);
+                    return square;
+                }
+
+                for (int model = 4; model <= 6; model++)
+                {
+                    Color32[] View(float yaw, float pitch)
+                    {
+                        var pixels = Draw(model, yaw, pitch);
+                        if (Contrast(pixels) < 3) throw new Exception($"Empty view {model} {yaw} {pitch}");
+                        return pixels;
+                    }
+                    study.SetPixels32(0, 2 * H, W, H, View(0, 0));
+                    study.SetPixels32(W, 2 * H, W, H, View(180, 0));
+                    study.SetPixels32(0, H, W, H, View(0, 90));
+                    var sole = View(0, -90);
+                    study.SetPixels32(W, H, W, H, sole);
+                    study.SetPixels32(0, 0, W, H, View(-40, 20));
+                    var back = Center(View(90, 0));
+                    var toe = Center(View(-90, 0));
+                    study.SetPixels32(W, 0, H, H, back);
+                    study.SetPixels32(W + H, 0, H, H, toe);
+                    Save(study, "Study" + model);
+                    details.SetPixels32(0, (6 - model) * H, W, H, sole);
+                    details.SetPixels32(W, (6 - model) * H, H, H, back);
+                    details.SetPixels32(W + H, (6 - model) * H, H, H, toe);
+                }
+                Save(details, "Details");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(study);
+                UnityEngine.Object.DestroyImmediate(details);
+            }
         }
         finally
         {

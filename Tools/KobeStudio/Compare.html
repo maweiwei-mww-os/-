@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kobe Studio / 实物与渲染对照</title>
+<style>
+*{box-sizing:border-box}
+body{--accent:#154fbe;margin:0;background:#ededea;color:#181918;font:15px/1.5 "Segoe UI","Microsoft YaHei",sans-serif}
+main{width:min(95%,1840px);margin:0 auto;padding:26px 0}
+header,.line,nav,.legend,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #bdbeb9;padding-bottom:18px}
+b,.mono{font:600 12px/1.5 Consolas,monospace;letter-spacing:.09em}
+b{display:flex;align-items:center;gap:12px}
+b:before{content:"";display:block;width:35px;height:17px;background:repeating-linear-gradient(114deg,var(--accent) 0 5px,transparent 5px 8px);clip-path:polygon(20% 0,100% 0,80% 100%,0 100%)}
+nav{gap:3px}
+button,a{color:inherit;text-decoration:none;font:inherit;cursor:pointer}
+button{border:none;background:none;padding:9px 16px;border-radius:5px;font-weight:600;transition:background .15s}
+button:hover,a:hover{color:var(--accent)}
+button[aria-pressed=true]{background:#181918;color:white}
+#models button{font:600 14px Consolas,monospace}
+#models button[aria-pressed=true]{background:var(--accent)}
+.line{margin:30px 0 24px;align-items:flex-end}
+h1{margin:0;font:700 clamp(28px,3.3vw,64px)/1.14 "Segoe UI","Microsoft YaHei",sans-serif;letter-spacing:-.04em}
+#sku{color:var(--accent);display:block;margin-bottom:7px}
+#view{border-bottom:1px solid #bdbeb9;margin-bottom:16px}
+#angles button{border-radius:0;border-bottom:3px solid transparent;color:#545656;padding:12px 19px}
+#angles button[aria-pressed=true]{background:none;border-color:var(--accent);color:#141514}
+#mode{padding:3px;background:#dfdfdc;border-radius:7px;font-size:13px}
+#frame{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+figure{margin:0;background:#f8f8f8;overflow:hidden;border-radius:8px;min-width:0}
+figcaption{padding:12px 17px;display:flex;gap:12px;align-items:center;background:#fff;border-bottom:1px solid #ececec;font-weight:600}
+figcaption .mono{color:#666b69;font-size:11px}
+canvas{display:block;width:100%;height:auto}
+.overlay #frame{display:block;max-width:1270px;margin:auto}
+.overlay figure:first-child{position:absolute;inset:0;z-index:1;clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+.overlay figure:nth-child(2) figcaption{justify-content:flex-end}
+#scrub{display:none;position:absolute;z-index:2;inset:0}
+.overlay #scrub{display:block}
+#scrub:before,#scrub:after{position:absolute;content:"";top:0;bottom:0;left:var(--split);width:2px;background:#171717;transform:translateX(-50%)}
+#scrub:after{content:"‹  ›";width:46px;height:46px;text-align:center;line-height:44px;color:white;font-size:22px;top:50%;border-radius:50%;transform:translate(-50%,-50%)}
+input{position:absolute;inset:0;opacity:0;z-index:3;margin:0;width:100%;height:100%;cursor:ew-resize}
+#scrub:focus-within:after{outline:3px solid var(--accent);outline-offset:2px}
+.legend,footer{font-size:13px;color:#595d58;margin-top:16px}
+.legend a{color:var(--accent);font-weight:600}
+footer{padding-top:16px;border-top:1px solid #bdbeb9;margin-top:28px}
+#error{color:#9b211b}
+@media(max-width:800px){
+  main{width:94%;padding:16px 0}
+  header{padding-bottom:10px}.line{margin:20px 0 12px}
+  #frame{grid-template-columns:1fr}#angles{width:100%}
+  #angles button{padding:10px 4px;flex:1;font-size:14px}
+  button,#models button{padding:8px 10px}
+  figcaption{font-size:13px;padding:8px 10px}.overlay figcaption .mono{display:none}
+  footer .mono{display:none}
+}
+</style>
+<main style="--split:50%">
+<header><b>KOBE STUDIO</b>
+<nav id="models" aria-label="鞋款"><button data-id="4">IV</button><button data-id="5">V</button><button data-id="6">VI</button></nav></header>
+<div class="line"><div><span class="mono" id="sku"></span><h1 id="title"></h1></div>
+<nav id="mode" aria-label="对照方式"><button data-id="0">并排</button><button data-id="1">滑动对照</button></nav></div>
+<div id="view"><nav id="angles" aria-label="观察角度">
+<button data-id="0">外侧</button><button data-id="1">内侧</button><button data-id="2">俯视</button><button data-id="3">外底</button><button data-id="4">后跟</button>
+</nav></div>
+<div id="frame">
+<figure><figcaption>实物参考<span class="mono" id="source"></span></figcaption><canvas id="ref" width="1600" height="800" aria-label="实物参考照片"></canvas></figure>
+<figure><figcaption>Unity 渲染<span class="mono">D3D11 / 4× MSAA</span></figcaption><canvas id="render" width="1600" height="800" aria-label="Unity 实际渲染"></canvas></figure>
+<div id="scrub"><input type="range" min="0" max="100" value="50" aria-label="左侧实物照片占比"></div>
+</div>
+<div class="legend"><span id="detail" aria-live="polite"></span><a id="sheet" target="_blank" rel="noopener">打开七视图原图 ↗</a></div>
+<p id="error" role="alert" hidden>缺少本地照片或渲染图。请按 Tools/KobeStudio/README.md 中的步骤生成素材。</p>
+<footer><span>照片按鞋长近似对齐，拍摄角度和光照有差异。渲染使用实物照片提取的材质，鞋楦和纹深为估算。</span><span class="mono">4 / 5 / 6 切换鞋款　← → 切换角度</span></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id)
+const shoes={
+  4:['Kobe 4 · Philly','FQ3545-400','#154fbe',[0,2,3,1,4],329],
+  5:['Kobe 5 · Indiana Fever','IM3207-400','#9c3427',[1,2,3,7,5],330],
+  6:['Kobe 6 · Reverse Grinch','FV4921-600','#c42813',[0,2,3,1,4],171]
+}
+const views=['外侧 · 鞋头起翘、勾形轮廓和中底分区','内侧 · 足弓收窄和橡胶上翻','俯视 · 鞋楦宽度、鞋眼和领口','外底 · 前后掌分区、碳板和纹路','后跟 · 支撑结构、压印和签名']
+const tiles=[[0,0],[1600,0],[0,800],[1600,800],[1600,1600]]
+const out=/\/Tools\/KobeStudio\//i.test(location.pathname)?'../../output/KobeStudio/':'./'
+let model=4,angle=0,serial=0,cache
+function read(url){
+  return new Promise((resolve,reject)=>{
+    const im=new Image()
+    im.onload=()=>resolve(im)
+    im.onerror=reject
+    im.src=url
+  })
+}
+function draw(id,img,x,y,w,h,background,scale){
+  const c=$(id).getContext('2d')
+  c.imageSmoothingQuality='high'
+  c.fillStyle=background
+  c.fillRect(0,0,1600,800)
+  c.save()
+  c.translate(800,400)
+  if(id==='ref' && angle===2)c.rotate(Math.PI/2)
+  c.drawImage(img,x,y,w,h,-w*scale/2,-h*scale/2,w*scale,h*scale)
+  c.restore()
+}
+function select(id,index){
+  for(const button of $(id).children)button.setAttribute('aria-pressed',Number(button.dataset.id)===index)
+}
+async function update(){
+  const token=++serial
+  const [name,sku,color,ids,heelX]=shoes[model]
+  select('models',model)
+  select('angles',angle)
+  document.body.style.setProperty('--accent',color)
+  $('title').textContent=name
+  $('sku').textContent=sku
+  $('detail').textContent=views[angle]
+  $('source').textContent=model===5?'NICE KICKS':'NIKE'
+  $('sheet').href=out+'Study'+model+'.png'
+  $('error').hidden=true
+  const photo='../../tmp/KobeReferences/views/'+model+'-'+ids[angle]+'.jpg'
+  if(!cache || cache.id!==model)cache={id:model,image:read($('sheet').href)}
+  try{
+    const [ref,unity]=await Promise.all([read(photo),cache.image])
+    if(token!==serial)return
+    // Normalized to a 500 px square. Keep each source's aspect ratio.
+    const crop=[[250,284,500,260],[250,284,500,260],[333,250,166,500],[250,307,500,260],[heelX,284,158,260]][angle]
+    const [cx,cy,w,h]=crop
+    const k=ref.naturalWidth/500
+    draw('ref',ref,(cx-w/2)*k,(cy-h/2)*k,w*k,h*k,model===5?'#f5f5f5':'#fff',800/(260*k))
+    draw('render',unity,...tiles[angle],angle===4?800:1600,800,'#f5f5f5',1)
+  }catch(e){
+    if(token!==serial)return
+    for(const id of ['ref','render'])$(id).getContext('2d').clearRect(0,0,1600,800)
+    $('error').hidden=false
+    cache=null
+  }
+}
+function bind(id,fn){
+  $(id).onclick=e=>{if(e.target.matches('button'))fn(Number(e.target.dataset.id))}
+}
+bind('models',id=>{model=id;update()})
+bind('angles',id=>{angle=id;update()})
+bind('mode',id=>{
+  select('mode',id)
+  document.body.classList.toggle('overlay',id===1)
+})
+document.querySelector('input').oninput=e=>document.querySelector('main').style.setProperty('--split',e.target.value+'%')
+document.addEventListener('keydown',e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey)return
+  if(['4','5','6'].includes(e.key))model=Number(e.key)
+  else if(e.target.tagName!=='INPUT' && ['ArrowLeft','ArrowRight'].includes(e.key))angle=(angle+(e.key==='ArrowRight'?1:4))%5
+  else return
+  e.preventDefault()
+  update()
+})
+select('mode',0)
+update()
+</script>
+</html>

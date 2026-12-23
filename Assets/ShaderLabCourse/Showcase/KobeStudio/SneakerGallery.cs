@@ -12,13 +12,17 @@ namespace KobeStudio
         static readonly int Window=Shader.PropertyToID("_Window");
         static readonly int Shadow=Shader.PropertyToID("_DepthAtlas");
         readonly Mesh[] forms=new Mesh[3];
+        readonly Texture2D[,] channels=new Texture2D[3,4];
+        static readonly string[] Areas={"Panel","Rear","Tread","Deck"};
+        readonly bool[] sampled=new bool[3];
+        bool dark;
         readonly Texture2D[] emblems=new Texture2D[3];
         Camera gallery;
         RenderTexture frame, shadow, relief;
         CommandBuffer commands;
         Material material;
         int current=4;
-        float yaw=-6, pitch=4, zoom=1, lightAngle;
+        float yaw=-14, pitch=7, zoom=1, lightAngle;
         bool autoTurn, hints=true, dirty=true;
         Vector3 previous;
         GUIStyle caption, help;
@@ -98,6 +102,22 @@ namespace KobeStudio
             {
                 forms[model-4]=new Shoe(model).Create();
                 emblems[model-4]=Insignia.Draw(model);
+                sampled[model-4]=true;
+                for(int k=0;k<Areas.Length;k++)
+                {
+                    var data=Resources.Load<TextAsset>("Study/"+Areas[k]+model);
+                    if(!data)
+                    {
+                        sampled[model-4]=false;
+                        Debug.LogWarning("Using procedural materials. Run Tools/KobeStudio/Prepare-Study.ps1 for the sampled version.");
+                        break;
+                    }
+                    var channel=new Texture2D(2,2,TextureFormat.RGBA32,true,true)
+                        {name=Areas[k]+model,wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear,anisoLevel=4};
+                    if(!channel.LoadImage(data.bytes,true))throw new System.Exception("Invalid "+data.name);
+                    channels[model-4,k]=channel;
+                    Resources.UnloadAsset(data);
+                }
             }
         }
         public void Draw(RenderTexture target,int model,float azimuth,float elevation,float magnification,float key)
@@ -110,9 +130,18 @@ namespace KobeStudio
             Matrix4x4 lightBasis=Matrix4x4.Rotate(Quaternion.Inverse(Quaternion.LookRotation(-lamp,Vector3.up)));
             material.SetMatrix(View,orientation);
             material.SetMatrix(LightView,lightBasis);
-            material.SetVector(Window,new Vector4(aspect,Mathf.Min(3.13f,1.59f*aspect)*magnification,model,target.height));
+            // A tilted orthographic view projects part of the length onto the vertical axis.
+            // Preserve scale for the side/top studies, leave headroom when the toe swings out.
+            float pitchRad=elevation*Mathf.Deg2Rad;
+            float skew=Mathf.Abs(Mathf.Sin(azimuth*Mathf.Deg2Rad)*Mathf.Sin(pitchRad));
+            float size=Mathf.Min(3.13f,1.59f*aspect)/(1+.72f*skew);
+            material.SetVector(Window,new Vector4(aspect,size*magnification,model,target.height));
             material.SetTexture(Shadow,shadow);
             material.SetTexture("_Badge",emblems[model-4]);
+            material.SetFloat("_Paper",dark?0:1);
+            material.SetFloat("_Sampled",sampled[model-4]?1:0);
+            for(int k=0;k<Areas.Length;k++)
+                material.SetTexture("_"+Areas[k],sampled[model-4]?channels[model-4,k]:Texture2D.blackTexture);
             Mesh mesh=forms[model-4];
             commands.Clear();
             commands.SetRenderTarget(shadow);
@@ -128,13 +157,25 @@ namespace KobeStudio
             commands.DrawMesh(mesh,Matrix4x4.identity,material,0,2);
             Graphics.ExecuteCommandBuffer(commands);
         }
+        void CameraPreset(float angle,float tilt)
+        {
+            autoTurn=false; yaw=angle; pitch=tilt; zoom=1; dirty=true;
+        }
         void Update()
         {
+            if(Input.GetKeyDown(KeyCode.Alpha1))CameraPreset(0,0);
+            if(Input.GetKeyDown(KeyCode.Alpha2))CameraPreset(180,0);
+            if(Input.GetKeyDown(KeyCode.Alpha3))CameraPreset(0,90);
+            if(Input.GetKeyDown(KeyCode.Alpha7))CameraPreset(0,-90);
+            if(Input.GetKeyDown(KeyCode.Alpha8))CameraPreset(90,0);
+            if(Input.GetKeyDown(KeyCode.Alpha9))CameraPreset(-90,0);
+            if(Input.GetKeyDown(KeyCode.Alpha0))CameraPreset(-35,18);
+            if(Input.GetKeyDown(KeyCode.B)){dark=!dark;dirty=true;}
             if(Input.GetKeyDown(KeyCode.H)) hints=!hints;
             if(Input.GetKeyDown(KeyCode.Space)) autoTurn=!autoTurn;
             if(Input.GetKeyDown(KeyCode.R))
             {
-                yaw=-6; pitch=4; zoom=1; lightAngle=0; autoTurn=false; dirty=true;
+                yaw=-14; pitch=7; zoom=1; lightAngle=0; autoTurn=false; dirty=true;
             }
 #if UNITY_STANDALONE && !UNITY_EDITOR
             if(Input.GetKeyDown(KeyCode.Escape)) Application.Quit();
@@ -188,11 +229,13 @@ namespace KobeStudio
                 caption.normal.textColor=new Color(.93f,.92f,.9f);
                 help.normal.textColor=new Color(.8f,.8f,.8f);
             }
+            caption.normal.textColor=dark?new Color(.96f,.94f,.91f):new Color(.08f,.085f,.1f);
+            help.normal.textColor=dark?Color.white:new Color(.19f,.22f,.26f);
             caption.fontSize=Mathf.Clamp(Screen.width/87,12,24);
             help.fontSize=Mathf.Clamp(Screen.width/113,11,17);
             GUI.Label(new Rect(24,Screen.height-58,330,40),Titles[current-4],caption);
             if(Screen.width>830) GUI.Label(new Rect(0,Screen.height-58,Screen.width-24,40),
-                "4  5  6    SELECT       LMB    ORBIT       RMB    LIGHT       SPACE    TURN       R    RESET       H    HIDE",help);
+                "4  5  6   SHOE       1  2   SIDES       3   TOP       7   SOLE       8   HEEL       9   FRONT       0   ANGLE       B   BG       H   HIDE",help);
         }
         static void Release(Object item)
         {
@@ -203,6 +246,7 @@ namespace KobeStudio
         void OnDestroy()
         {
             commands?.Release();
+            foreach(var channel in channels) Release(channel);
             foreach(var m in forms) Release(m);
             foreach(var t in emblems) Release(t);
             Release(frame);Release(shadow);Release(relief);Release(material);

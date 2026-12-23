@@ -1,15 +1,27 @@
-using System;
 using UnityEngine;
 using static UnityEngine.Mathf;
 
 namespace KobeStudio
 {
-    // Longitudinal coordinates run from the tip to the heel.  The quarter
-    // height on the sidewall tracks the seam between rubber and injected foam.
     internal static class Sole
     {
-        const int Foam=10, Rubber=11, Carbon=13, Ice=15;
-        const float Join=.25f;
+        // Distances scaled to one shoe length. Sample both long edges separately:
+        // the arch is cut away much further on the instep than on the outside.
+        static readonly float[] Stations =
+        {
+            0,.012f,.032f,.065f,.11f,.165f,.215f,.25f,.304f,.36f,.41f,.463f,
+            .51f,.57f,.624f,.68f,.732f,.8f,.865f,.915f,.95f,.98f,.996f,1
+        };
+        // Ordinates in thousandths of a length. Two rows per generation, lateral first.
+        static readonly float[][] Roll =
+        {
+            new float[]{111,76,55,39,24,12,5,2,0,0,0,2,5,6,6,6,5,2,0,3,12,27,44,59},
+            new float[]{111,82,61,43,28,16,8,5,2,0,12,30,47,48,36,22,20,13,0,3,11,27,44,59},
+            new float[]{93,72,58,47,30,14,6,2,0,0,0,1,3,5,7,7,4,0,1,4,11,29,44,58},
+            new float[]{93,75,56,43,32,21,8,4,0,0,2,16,44,56,47,23,9,0,1,7,16,39,46,58},
+            new float[]{133,107,89,64,43,25,11,4,0,0,0,4,9,15,15,12,4,0,1,5,11,26,42,55},
+            new float[]{133,97,76,57,38,21,9,5,1,0,5,12,35,56,48,25,9,2,0,3,9,23,41,55}
+        };
 
         static float Ease(float a,float b,float x)
         {
@@ -23,181 +35,125 @@ namespace KobeStudio
             return Max(0,1-t*t);
         }
 
-        // The outsole touches the floor only at the ball of the foot and heel.
-        static float Roll(int model,float x)
+        static float Height(int row,float x)
         {
-            float toe=model==4 ? .057f : (model==5 ? .066f : .076f);
-            float arch=model==4 ? .003f : (model==5 ? .016f : .012f);
-            return toe*Pow(Max(0,1-x/.247f),2.32f)
-                +arch*Dome(x,.553f,.174f)
-                +.041f*Pow(Max(0,(x-.898f)/.102f),2.7f);
+            float[] h=Roll[row], a=Stations;
+            int i=0;
+            while(i<a.Length-2 && x>a[i+1]) ++i;
+            int left=Max(i-1,0), right=Min(i+2,a.Length-1);
+            float dx=a[i+1]-a[i], t=(x-a[i])/dx;
+            float m=dx*(h[i+1]-h[left])/(a[i+1]-a[left]);
+            float n=dx*(h[right]-h[i])/(a[right]-a[i]);
+            float y=Lerp(h[i],h[i+1],t*t*(3-2*t))+t*(1-t)*(m*(1-t)-n*t);
+            // At the contact edge the return curves under the shoe before
+            // rolling up. Avoid a knife edge along the toe and the rear seam.
+            float toe=Ease(.13f,0,x);
+            float heel=Ease(.924f,1,x);
+            return Max(0,y)*.001f*(1-.22f*toe-.42f*heel);
         }
 
-        static float Rim(Shoe s,float x)
+        // Both surfaces reuse the same cross sections, including the rounded
+        // return under the toe and the inward taper beneath the heel counter.
+        readonly struct Section
         {
-            // The V's heel counter rests above a swept triangular foam wedge.
-            if(s.Model!=5) return s.Rim(x);
-            float wing=Min(.019f+.70f*(x-.636f),.170f-.417f*(x-.852f));
-            return Max(s.Rim(x),wing);
-        }
-
-        static float Seam(int model,float x)
-        {
-            float b=Roll(model,x);
-            if(model==4) return b+.020f+.003f*Ease(.30f,.46f,x);
-            if(model==5)
-                return b+.023f+.011f*Dome(x,.321f,.125f)+.015f*Dome(x,.779f,.053f)
-                    +.020f*Ease(.070f,0,x);
-            // Orange rubber sweeping up the forefoot, then pinching down at the waist.
-            float h=.036f+.022f*Ease(.263f,.466f,x)-.051f*Ease(.451f,.562f,x);
-            return b+Lerp(Min(h,.022f+.42f*x),.020f, Ease(.49f,.55f,x));
-        }
-
-        static Vector3 Footprint(Shoe s,float x,float f)
-        {
-            float X=x+.021f*Ease(.16f,0,x)-.017f*Ease(.868f,1,x);
-            return new Vector3(X,.007f+Roll(s.Model,x),s.Center(x)+.894f*f*s.Width(x));
-        }
-
-        static Vector3 Wall(Shoe s,float side,float x,float v)
-        {
-            int m=s.Model;
-            float top=Rim(s,x), baseY=Roll(m,x)+.007f;
-            float seam=Clamp(Seam(m,x),baseY+.007f,top-.006f);
-            float y=v<Join ? Lerp(baseY,seam,v/Join) : Lerp(seam,top,(v-Join)/(1-Join));
-            float w=s.Width(x);
-            float curve=1-Pow(Clamp01(1-v/.44f),2.2f);
-            float X=x+(.021f*Ease(.16f,0,x)-.017f*Ease(.868f,1,x))*(1-curve);
-            X-=.004f*Dome(v,.57f,.43f)*Ease(.053f,0,x);
-            float r=.894f+.116f*curve-.013f*Ease(.51f,.80f,v)-.032f*Ease(.915f,1,v);
-            float relief=-.0017f*Dome(v,Join,.045f);
-            if(m==4)
+            readonly int model;
+            readonly float x,center,width,top,outer,inner,rollover,lipWidth;
+            public Section(Shoe s,float u)
             {
-                // Diagonal cuts through the white foam and its overhanging rail.
-                float f=Repeat((x+.67f*y)/.032f,1);
-                float grooves=Ease(.39f,.53f,x)*Ease(.012f,.023f,y)*Ease(.056f,.045f,y);
-                relief-=.00165f*Dome(f,.5f,.135f)*grooves;
-                relief+=.0033f*Ease(.55f,.72f,v)-.0035f*Dome(v,.705f,.066f);
-                relief-=.002f*Dome(v,.295f,.063f)*Ease(.48f,.33f,x);
-                float insetPlate=Min(.027f-y,.084f-Abs(x-.805f)-.87f*y);
-                relief+=.002f*Ease(-.002f,.002f,insetPlate)
-                        -.0013f*Dome(insetPlate,0,.0024f);
+                model=s.Model;
+                x=u;
+                center=s.Center(u);
+                width=s.Width(u);
+                top=s.Rim(u);
+                int row=(s.Model-4)*2;
+                outer=Height(row,u);
+                inner=Height(row+1,u);
+                rollover=Ease(0,.08f,width);
+                // Match the base of the upper as it broadens under the collar.
+                lipWidth=Abs(s.Upper(u,1).z-center)+width*.012f;
             }
-            else if(m==5)
-            {
-                float slash=x-.635f-(y-.019f)*1.44f;
-                relief+=.0055f*Ease(-.009f,.005f,slash);
-                float line=Lerp(.573f,.37f,Ease(.18f,.423f,x));
-                relief-=.0021f*Dome(v,line,.042f)*Ease(.52f,.30f,x);
-                relief-=.0025f*Dome(y,.035f+(x-.722f)*.263f,.005f)*Ease(.71f,.82f,x);
-            }
-            else
-            {
-                float heel=Ease(.652f,.78f,x+1.3f*(y-.028f));
-                float ridge=y-.026f-.003f*(x-.784f);
-                relief+=heel*(.004f*Ease(-.006f,.004f,ridge)-.0024f*Dome(ridge,0,.004f));
-                relief-=.0021f*Dome(v,.76f,.055f)*Ease(.75f,.84f,x);
-                relief+=.0052f*Dome(x+.66f*(y-.092f),.465f,.068f)*Ease(.24f,.81f,v);
-            }
-            float inset=relief*Ease(0,.074f,w)*Ease(0,.12f,v)*Ease(1,.908f,v);
-            return new Vector3(X,y,s.Center(x)+side*(r*w+inset));
-        }
 
-        static void Side(Shoe s,int sign)
-        {
-            void Panel(int nx,int ny,int material,int color,Func<float,float> start,Func<float,float> end,
-                       float low,float high)
+            float Return(float v)
             {
-                s.Grid(nx,ny,material,color,(u,t)=>{
-                    float v=Lerp(low,high,t);
-                    return Wall(s,sign,Lerp(start(v),end(v),u),v);
-                });
+                float r=Clamp01(1-v/.42f);
+                return x+r*r*(.011f*Ease(.089f,0,x)-.009f*Ease(.914f,1,x));
             }
-            // Recessed ledge under the upper, closing the join even at the rounded toe.
-            s.Grid(240,1,Foam,s.Model==4?0x264497:s.Model==5?0x0C1728:0xB82026,(u,v)=>{
-                var p=Wall(s,sign,u,1);
-                p.z=Lerp(p.z,s.Center(u),v*.20f);
+
+            public Vector3 Tread(float t)
+            {
+                float f=2*t-1, edge=Abs(f);
+                float h=Lerp(outer,inner,Ease(.22f,.88f,t));
+                // The longitudinal split under the heel and the dished
+                // shank are macro features. Molded grooves use the height map.
+                float arch=Dome(x,.567f,.124f)*Dome(t,.538f,.338f);
+                h+=(model==4?.009f:.014f)*arch;
+                h+=.009f*Dome(t,.5f,.045f)*Ease(.83f,.96f,x)*rollover;
+                h+=.0055f*Pow(edge,12)*rollover;
+                return new Vector3(Return(0),h,center+.966f*f*width);
+            }
+
+            public Vector3 Wall(int side,float v)
+            {
+                float b=side<0?outer:inner;
+                float y=Lerp(b+.0055f*rollover,top,v);
+                float bevel=1-Pow(Clamp01(1-v/.267f),2.45f);
+                float radius=Lerp(width*(.966f+.038f*bevel),lipWidth,Ease(.48f,1,v));
+                float relief;
+                if(model==4)
+                {
+                    float rail=y-top+.035f;
+                    float grooves=Ease(.38f,.47f,x)*Ease(.017f,.024f,y)*Ease(-.001f,-.005f,rail);
+                    relief=.0028f*Ease(-.002f,.007f,rail)-.0021f*Dome(rail,0,.0036f);
+                    relief-=.0016f*Dome(Repeat((x+.80f*y)/.033f,1),.5f,.127f)*grooves;
+                    float plate=Min(.027f-y,.084f-Abs(x-.805f)-.87f*y);
+                    if(side<0) relief+=.002f*Ease(-.002f,.002f,plate)-.0013f*Dome(plate,0,.0024f);
+                }
+                else if(model==5)
+                {
+                    float wing=x-.636f-(y-.018f)*1.47f;
+                    relief=.0053f*Ease(-.008f,.008f,wing)-.002f*Dome(wing,0,.006f);
+                    if(side<0)
+                    {
+                        float slash=x+1.46f*(y-.016f)-.524f;
+                        relief+=.0042f*Ease(.006f,-.004f,slash)-.0015f*Dome(slash,0,.004f);
+                        relief-=.002f*Dome(y,.044f-.225f*Abs(x-.869f),.004f)*Ease(.71f,.8f,x);
+                    }
+                    else relief+=.0024f*Dome(v,.51f,.121f)*Ease(.46f,.32f,x);
+                }
+                else
+                {
+                    float heel=Ease(.63f,.79f,x+1.3f*(y-.028f));
+                    float ridge=y-.026f-.003f*(x-.784f);
+                    relief=heel*(.004f*Ease(-.006f,.004f,ridge)-.0024f*Dome(ridge,0,.004f));
+                    relief-=.0021f*Dome(v,.755f,.055f)*Ease(.694f,.827f,x);
+                    relief+=.0052f*Dome(x+.66f*(y-.092f),.465f,.068f)*Ease(.24f,.81f,v);
+                }
+                float depth=relief*rollover*Ease(0,.13f,v)*Ease(1,.91f,v);
+                return new Vector3(Return(v),y,center+side*(radius+depth));
+            }
+
+            public Vector3 Ledge(int side,float v)
+            {
+                var p=Wall(side,1);
+                p.z=Lerp(p.z,center,v*.21f);
                 p.y-=.006f*v;
                 return p;
-            });
-            if(s.Model==4)
-            {
-                float Split(float v)=>.464f-.088f*Pow(Clamp01((v-.145f)/.855f),.68f);
-                Panel(106,10,Ice,0x2747A2,t=>0,Split,0,Join);
-                Panel(106,23,Foam,0x1940A4,t=>0,Split,Join,1);
-                Panel(192,10,Rubber,0xDFDFDC,Split,t=>1,0,Join);
-                Panel(192,23,Foam,0xECEBE6,Split,t=>1,Join,1);
-            }
-            else if(s.Model==5)
-            {
-                Panel(240,27,Foam,0x162C46,t=>0,t=>1,Join,1);
-                Panel(46,10,Rubber,0x111520,t=>0,t=>.158f,0,Join);
-                Panel(30,10,Rubber,0xF41E26,t=>.158f,t=>.292f,0,Join);
-                Panel(38,10,Rubber,0x101622,t=>.292f,t=>.449f,0,Join);
-                Panel(52,10,Carbon,0x1A1D20,t=>.449f,t=>.637f,0,Join);
-                Panel(94,10,Rubber,0x101726,t=>.637f,t=>1,0,Join);
-                // Carbon arch plate, with a shallow elliptical opening.
-                s.Grid(56,12,Carbon,0x202126,(u,v)=>{
-                    float x=.435f+.21f*u;
-                    var p=Wall(s,sign,x,Join+.225f*Sqrt(Dome(x,.540f,.105f))*v);
-                    p.z+=sign*.0012f*(1-v*.93f);
-                    return p;
-                });
-            }
-            else
-            {
-                Panel(240,25,Foam,0xEF1C2A,t=>0,t=>1,Join,1);
-                Panel(144,15,Ice,0xF83C1C,t=>0,t=>.555f,0,Join);
-                Panel(112,15,Rubber,0xD51123,t=>.555f,t=>1,0,Join);
             }
         }
 
-        // Fade deflection over several ribs near a compound split. Adjacent
-        // ribs use the same continuous map so their edges never cross.
-        static void Treads(Shoe s,float from,float to,int count,int rgb,int part)
+        public static void Build(Shoe shoe)
         {
-            s.Grid(count*3,18,part,rgb,(u,v)=>Footprint(s,Lerp(from,to,u),2*v-1));
-            for(int row=0;row<count;row++)
-            {
-                int n=row;
-                s.Grid(5,18,part,rgb,(u,v)=>{
-                    float h=Min(1,Min(u,1-u)*5)*Clamp01(18*Min(v,1-v));
-                    float t=Clamp01((v*18-1)/16);
-                    float bend=Abs(Repeat(7*t,1)-.5f)*2;
-                    if(s.Model==5) bend=.34f*Sin(t*2*PI)+Dome(t,.39f,.112f)-.52f*Dome(t,.53f,.13f);
-                    float f=(n+.06f+u*.88f)/count;
-                    if(s.Model==6) bend=.6f*bend+.28f*Cos(t*6*PI+.8f*f*count);
-                    float wave=.73f*bend*Clamp01(Min(f,1-f)*count*.38f);
-                    float x=Lerp(from,to,f+wave/count);
-                    float z=(2*t-1)*(.999f-h*.022f);
-                    var p=Footprint(s,x,z);
-                    p.y-=.007f*h;
-                    return p;
-                });
-            }
-        }
+            const int slices=512;
+            var sections=new Section[slices+1];
+            for(int i=0;i<=slices;++i)
+                sections[i]=new Section(shoe,(float)i/slices);
+            Section At(float u)=>sections[RoundToInt(u*slices)];
 
-        public static void Build(Shoe s)
-        {
-            Side(s,-1);
-            Side(s,1);
-            if(s.Model==4)
+            shoe.Grid(slices,156,16,0xffffff,(u,t)=>At(u).Tread(t));
+            foreach(int side in new[]{-1,1})
             {
-                Treads(s,0,.464f,27,0x234AB5,Ice);
-                Treads(s,.464f,1,32,0xDDDCD7,Rubber);
-            }
-            else if(s.Model==5)
-            {
-                Treads(s,0,.158f,9,0x111723,Rubber);
-                Treads(s,.158f,.292f,8,0xE91723,Rubber);
-                Treads(s,.292f,.449f,9,0x111723,Rubber);
-                s.Grid(32,14,Carbon,0x272933,(u,v)=>Footprint(s,Lerp(.449f,.637f,u),2*v-1));
-                Treads(s,.637f,1,24,0x111723,Rubber);
-            }
-            else
-            {
-                Treads(s,0,.555f,32,0xFF421B,Ice);
-                Treads(s,.555f,1,28,0xD31423,Rubber);
+                shoe.Grid(slices,40,side<0?17:18,0xffffff,(u,v)=>At(u).Wall(side,v));
+                shoe.Grid(slices,1,19,0xffffff,(u,v)=>At(u).Ledge(side,v));
             }
         }
     }

@@ -98,9 +98,7 @@ void fever(float3 p,float2 uv,float edge,inout float3 base,inout float bump,inou
     float slash=x-.36-.84*(y-.14);
     float window=smoothstep(-.002,.002,slash)*smoothstep(.093,.136,y)*smoothstep(.47,.32,y);
     float collar=smoothstep(.981,.994,x+1.022*y)*smoothstep(.64,.718,x);
-    float counter=smoothstep(1.003,1.009,x-.58*(y-.14)+.17-.38*max(0.,y-.19));
-    float grad=smoothstep(.854,1.,x+.16*(y-.18));
-    float3 sunset=lerp(float3(1.,.745,.035),float3(1.,.176,.048),grad);
+    // The molded yellow cup is separate from the navy upper.
     float2 mat=diamond(float2(x+.82*(y-.66*z),x-.82*(y-.66*z))*58);
     float weave=max(mat.x,mat.y);
     float toe=smoothstep(.067,.08,z+.68*(x-.174))*smoothstep(.235,.17,x);
@@ -120,11 +118,10 @@ void fever(float3 p,float2 uv,float edge,inout float3 base,inout float bump,inou
     float3 accent=lerp(float3(1.,.744,.039),float3(1.,.08,.24),smoothstep(.465,.795,x));
     base=lerp(base,float3(.056,.081,.146),smoothstep(-.0008,.0008,edge));
     base=lerp(base,accent,e);
-    base=lerp(base*1.195,sunset,counter);
-    bump=(.00016*weave+.0012*window-.0018*dimples-.00031*stripe+.0015*collar)*(1-counter)+.0024*counter+.00057*e;
+    base*=1.195;
+    bump=(.00016*weave+.0012*window-.0018*dimples-.00031*stripe+.0015*collar)+.00057*e;
     gloss=lerp(.44,.87,window);
     gloss=lerp(gloss,.144,collar);
-    gloss=lerp(gloss,.52,counter);
 }
 
 void crimson(float3 p,float2 uv,float edge,inout float3 base,inout float bump,inout float gloss)
@@ -156,25 +153,75 @@ float boxLight(float3 r,float3 dir,float3 across,float2 size,float blur)
     float2 v=1.-smoothstep(size-blur,size+blur,u);
     return v.x*v.y*smoothstep(.1,.55,dot(r,dir));
 }
-// Small molded lettering in the side foam. Units are local to the heel stamp.
-float dash(float2 p,float2 a,float2 b)
+sampler2D _ContactAtlas, _Panel, _Deck;
+#include "Lacing.hlsl"
+#include "Heel.hlsl"
+
+// Material-space registration. Coordinates are attached to the last, independent
+// of camera orientation. The two shoe faces have independent panel cuts.
+void Quarter(int id,float3 p,float2 station,inout float3 base,inout float bump,inout float gloss)
 {
-    float2 t=b-a;
-    return length(p-a-t*saturate(dot(p-a,t)/dot(t,t)));
+    float across=station.x;
+    float x=p.x, y=p.y;
+    float2 st=float2(x,y+(across>0. ? .5:0.));
+    float4 leather=tex2Dlod(_Panel,float4(st,0,0));
+    float4 cap=tex2Dlod(_Deck,float4(x,across*.5+.5,0,0));
+    float flank=smoothstep(.47,.71,abs(across));
+    float box=1.-smoothstep(.196,.243,x);
+    float flankCut=1.-smoothstep(.91,.962,x);
+    float lip=smoothstep(.001,.012,y-station.y);
+    float weight=flank*leather.a*flankCut*lip;
+    // The strands themselves are ribbons on the mesh. Reject stray reds
+    // near the lacing channel in the V's dark blue quarter.
+    if(id==5 && x<.59 && y>.186 && leather.r>leather.b*.98) weight=0.;
+    float vamp=(1.-flank)*box*cap.a*lip*smoothstep(.035,.078,x);
+    // Keep the ink thin and continuous over deep, curved quarters.
+    float badge=smoothstep(.411,.44,x)*smoothstep(.866,.808,x)*smoothstep(.103,.139,y)*smoothstep(.306,.261,y);
+    weight=max(weight,badge*leather.a*flank);
+    if(id==5 && x>.81 && leather.r>leather.b*1.14) weight=0.;
+    float3 cloth=leather.rgb;
+    float total=saturate(weight+vamp);
+    float3 detail=(weight*cloth+vamp*cap.rgb)/max(.0001,weight+vamp);
+    float lum=dot(detail,float3(.28,.59,.13));
+    if(id==4)
+    {
+        base=lerp(base,detail*1.034, total);
+        gloss=lerp(gloss,.247,total*.58);
+        bump=lerp(bump,.00052*lum,total*.85);
+    }
+    else if(id==5)
+    {
+        base=lerp(base,detail*1.045,total);
+        bump=lerp(bump,.00049*lum,total*.85);
+        gloss=lerp(gloss,.68,total*.24);
+    }
+    else
+    {
+        float3 pigment=detail*float3(1.015,1.03,1.05);
+        base=lerp(base,pigment,total);
+        bump=lerp(bump,.0052*lum,total);
+        gloss=lerp(gloss,.515+.26*lum,total);
+    }
 }
-float word(float2 p)
+
+// Debossed toe lettering follows the curvature of the rubber bumper.
+float toeWord(float3 p)
 {
-    p.x-=.29*p.y;
-    if (p.x < -.18 || p.x > 5.9 || abs(p.y)>.73) return 0;
-    float z=min(dash(p,float2(.01,.4),float2(1.12,.4)),dash(p,float2(.04,-.4),float2(1.15,-.4)));
-    z=min(z,dash(p,float2(.04,-.4),float2(1.12,.4)));
-    float2 r=abs(float2(abs(p.x-2.46)-.635,p.y))-float2(.33,.19);
-    float o=abs(length(max(0.,r))+min(max(r.x,r.y),0.)-.212);
-    float2 t=float2(abs(p.x-4.556),p.y);
-    float m=min(dash(t,float2(.714,-.43),float2(.714,.41)),dash(t,float2(.714,.41),float2(0.,-.013)));
-    return ink(min(z,min(o,m))-.105,.035);
+    float u=-(p.z+.005);
+    float2 q=float2(u/.0114+4.5,(p.y-.149+6.45*u*u)/.024);
+    if(abs(q.y)>.61 || q.x<=0. || q.x>=9.) return 0.;
+    int letter=(int)floor(q.x);
+    q.x=frac(q.x)-.5;
+    float2 a=abs(q);
+    float stem=abs(a.x-.321);
+    float d=min(stem,heelStroke(q,float2(-.321,.48),float2(.321,-.48)));
+    if(letter==0) d=heelStroke(float2(a.x,q.y),float2(.321,.48),float2(.0,-.48));
+    if(letter==1 || letter==5) d=min(abs(q.x+.32),min(a.y,abs(a.y-.44)));
+    if(letter==3 || letter==7) d=abs(length(float2(q.x,max(0.,a.y-.248)*1.53))-.31);
+    if(letter==4) d=min(stem,heelStroke(float2(a.x,q.y),float2(.321,.48),float2(0.,-.19)));
+    return ink(max(d-.076,max(a.y-.50,a.x-.39)),.045);
 }
-sampler2D _ContactAtlas;
+
 float contactAO(float3 p,float3 N,float noise)
 {
     float3 q=mul((float3x3)_Pose,p-pivot());
@@ -216,73 +263,41 @@ float4 formPS(Lit i):SV_Target
         if(id==4)philly(p,uv,edge,base,bump,gloss);
         if(id==5)fever(p,uv,edge,base,bump,gloss);
         if(id==6)crimson(p,uv,edge,base,bump,gloss);
+        if(_Sampled>.5) Quarter(id,p,i.station,base,bump,gloss);
         // Contact under the eyestay; exposed areas retain their original hue.
         float throat=smoothstep(.223,.27,x)*smoothstep(.735,.61,x)*smoothstep(.092,.046,abs(p.z))*smoothstep(.164,.207,y);
         base*=1.-.245*throat;
         base*=.85+.15*smoothstep(.092,.132,y);
     }
     if(part==2) {base*=.12+.83*exp(-uv.y*7); gloss=.055;}
-    if(part==3 || part==21 || part==23)
+    if(part==3)
     {
-        float2 q=part==3?uv*float2(196,23):uv*float2(185,81);
+        float2 q=uv*float2(196,23);
         float weave=sin(q.x*6.28)*sin(q.y*6.28);
         base*=.96+weave*.075;
         bump=.00027*weave;gloss=.135;
     }
-    if(part==4 || part==5 || (part==1 && id!=5 && x>.966 && y<.315-1.16*(x-.966)))
+    if(part==6)
     {
-        base=id==4?float3(.084,.199,.561):float3(.97,.134,.116);
-        float ridge=y-.096-(x-.63)*(id==4?.638:.733);
-        float d=pow(abs((x-.843)*7.8),3)+pow(abs((y-.151-.423*(x-.839))/.048),2.);
-        float window=ink(d-1.,.09)*smoothstep(.111,.118,y);
-        base=lerp(base,(id==4?float3(.047,.092,.297):float3(.704,.074,.104)),window);
-        bump=-.004*window+.0024*ink(abs(d-1.2)-.13,.29);
-        if(id==4)bump+=.0035*smoothstep(-.017,-.013,ridge);
-        gloss=.933;
+        float4 sock=tex2Dlod(_Deck,float4(p.x,i.station.x*.5+.5,0,0));
+        base=lerp(base,sock.rgb,sock.a*.84*_Sampled);
+        gloss=.04;
     }
-    if(part==6 || part==25){base*=.355;gloss=.025;}
-    if(part==10 || part==11 || part==15)
+    if(part>=10 && part<20) OutsoleDetail(id,part,p,uv,base,bump,gloss);
+    if(id==5 && (part==17||part==18) && x<.02)
     {
-        float grooves=smoothstep(.57,.94,abs(sin(327*x-25*y)));
-        float foam=smoothstep(.087,.105,y)*smoothstep(.19,.12,y);
-        float seams=ink(abs(uv.y-.25)-.014,.027);
-        base*=1-.09*seams;
-        base*=.82+.19*smoothstep(.002,.034,y);
-        gloss=part==15?.335:part==11?.112:.168;
-        if(id==6 && part==15)base+=float3(.019,.01,.009)*(1.-grooves);
-        bump=.00023*foam*grooves;
-        if(id==6 && abs(p.z)>.097)
-        {
-            float lettering=word(float2((p.x-.79-.026*(p.y-.052))/.025,(p.y-.052-.034*(p.x-.85))/.020));
-            float under=word(float2((p.x-.79)/.025,(p.y-.05-.034*(p.x-.85))/.020));
-            bump+=.0018*lettering;
-            base*=1.+.185*lettering-.19*under;
-        }
+        float toeDigit=ink(heelStamp(float2(-(p.z+.011)*1.82,(y-.135)*1.56)),.0016);
+        base*=1.-.32*toeDigit;
+        bump-=.00125*toeDigit;
     }
-    if(part==12 || part==22 || part==24)gloss=.716;
-    if(part==13)
+    if(id==6 && (part==17||part==18) && x<.04)
     {
-        float2 grid=float2(p.x+p.z,p.x-p.z)*165;
-        float check=frac(.5*(floor(grid.x)+floor(grid.y)));
-        base=.047+.055*check;
-        bump=.0004*check;
-        gloss=.413;
+        float stamp=toeWord(p);
+        base*=1.-.19*stamp;
+        bump-=.00074*stamp;
     }
-    if(part==20)
-    {
-        float2 q=uv*float2(30,10);
-        float fibre=sin(q.x*6.283+sin(q.y*3.142))*sin(q.y*6.283);
-        if(id==4)
-        {
-            float2 t=uv*float2(18,6);
-            t.x+=floor(t.y)*.5;
-            float fleck=ink(length(frac(t)-.5)-.335,.09);
-            base=lerp(base,float3(.79,.025,.087),fleck);
-        }
-        base*=.98+.123*fibre;
-        bump=.00036*fibre;
-        gloss=.16;
-    }
+    if(part>=20 && part<30) LaceDetail(id,part,p,uv,base,bump,gloss);
+    if(part>=30 && part<40) HeelDetail(id,part,p,uv,base,bump,gloss);
     float rough=1.-gloss;
     bump+=.00022*grain*rough*rough;
     N=emboss(N,p,bump);
@@ -302,7 +317,12 @@ float4 formPS(Lit i):SV_Target
     float occlusion=part==2?.42:part==6||part==25?.056:1.;
     float3 key=float3(1.02,1.006,.99)*(.614*facingLight+.14)*(.44+.56*shadow);
     float3 bounce=float3(.572,.576,.615)+.14*N.y+.105*grazing;
-    float3 color=base*(bounce+key);
+    // Large bounce cards at the two ends keep the signatures and toe
+    // relief legible as the camera travels around the shoe.
+    float axial=abs(N.x);
+    float endFill=.37*axial*axial*(1.-.76*facingLight);
+    float3 color=base*(bounce+key+endFill);
+    if(part==16)color=base*(.90+.205*facingLight);
     float diffuseRibbon=exp(-9.*abs(dot(reflection,_Studio[1].xyz)+.73))*saturate(dot(reflection,L)+.55);
     color+=diffuseRibbon*float3(.54,.67,.91)*(.105*gloss+.018);
     float key2=pow(saturate(dot(reflection,normalize(L+float3(.25,-.32,-.67)))),18.);
@@ -318,7 +338,7 @@ float4 formPS(Lit i):SV_Target
     float3 spec=shine*(.26+.74*shadow)+float3(.91,.96,1.)*(rim+reflector*.57)*(.105+.339*gloss*gloss);
     spec+=fresnel*(.116+.225*gloss)*smoothstep(-.57,.21,N.y);
     color+=(spec+.021*saturate(N.y))*occlusion;
-    color*=ao;
+    color*=lerp(ao,1.,.58*smoothstep(.56,.92,axial));
     color+=.067*smoothstep(.85,1.,N.y)*occlusion;
     color+=rough*(grain*.048+pixelNoise*.034);
     color= min(.875,color)+.125*(1.-exp(-max(0.,color-.875)*8));
