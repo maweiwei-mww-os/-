@@ -12,8 +12,8 @@ namespace KobeStudio
         static readonly int Window=Shader.PropertyToID("_Window");
         static readonly int Shadow=Shader.PropertyToID("_DepthAtlas");
         readonly Mesh[] forms=new Mesh[3];
-        readonly Texture2D[,] channels=new Texture2D[3,5];
-        static readonly string[] Areas={"Panel","Rear","Tread","Deck","Rubber"};
+        readonly Texture2D[,] channels=new Texture2D[3,4];
+        static readonly string[] Areas={"Panel","Rear","Tread","Deck"};
         readonly bool[] sampled=new bool[3];
         bool dark;
         readonly Texture2D[] emblems=new Texture2D[3];
@@ -134,7 +134,7 @@ namespace KobeStudio
             // Preserve scale for the side/top studies, leave headroom when the toe swings out.
             float pitchRad=elevation*Mathf.Deg2Rad;
             float skew=Mathf.Abs(Mathf.Sin(azimuth*Mathf.Deg2Rad)*Mathf.Sin(pitchRad));
-            float size=Mathf.Min(3.13f,1.59f*aspect)/(1+.72f*skew+.28f*skew*skew);
+            float size=Mathf.Min(3.13f,1.59f*aspect)/(1+.72f*skew);
             material.SetVector(Window,new Vector4(aspect,size*magnification,model,target.height));
             material.SetTexture(Shadow,shadow);
             material.SetTexture("_Badge",emblems[model-4]);
@@ -170,8 +170,6 @@ namespace KobeStudio
             if(Input.GetKeyDown(KeyCode.Alpha8))CameraPreset(90,0);
             if(Input.GetKeyDown(KeyCode.Alpha9))CameraPreset(-90,0);
             if(Input.GetKeyDown(KeyCode.Alpha0))CameraPreset(-35,18);
-            if(Input.GetKeyDown(KeyCode.F))CameraPreset(-89,34);
-            if(Input.GetKeyDown(KeyCode.G))CameraPreset(97,32);
             if(Input.GetKeyDown(KeyCode.B)){dark=!dark;dirty=true;}
             if(Input.GetKeyDown(KeyCode.H)) hints=!hints;
             if(Input.GetKeyDown(KeyCode.Space)) autoTurn=!autoTurn;
@@ -237,7 +235,7 @@ namespace KobeStudio
             help.fontSize=Mathf.Clamp(Screen.width/113,11,17);
             GUI.Label(new Rect(24,Screen.height-58,330,40),Titles[current-4],caption);
             if(Screen.width>830) GUI.Label(new Rect(0,Screen.height-58,Screen.width-24,40),
-                "4  5  6   SHOE       1  2   SIDES       3   TOP       7   SOLE       8   HEEL       9   FRONT       F  G   DETAIL       B   BG       H   HIDE",help);
+                "4  5  6   SHOE       1  2   SIDES       3   TOP       7   SOLE       8   HEEL       9   FRONT       0   ANGLE       B   BG       H   HIDE",help);
         }
         static void Release(Object item)
         {

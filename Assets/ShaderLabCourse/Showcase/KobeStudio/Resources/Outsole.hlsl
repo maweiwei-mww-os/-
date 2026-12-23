@@ -1,7 +1,7 @@
 #ifndef KOBE_OUTSOLE_INCLUDED
 #define KOBE_OUTSOLE_INCLUDED
 
-sampler2D _Tread, _Rubber;
+sampler2D _Tread;
 float _Sampled;
 
 // Row 0 is lateral, row 1 medial in the rectified sole. Reserve a strip
@@ -108,8 +108,8 @@ void SoleIV(float2 xy,float v,bool inside,inout float3 base,inout float bump,ino
     float silicone=SoleFill(abs(x-split)-.0013,.0017);
     float knurl=cos((x+y)*1775.)*cos((x-y)*1775.);
     base=lerp(float3(.944,.938,.926),float3(.117,.255,.636)+float3(.035,.047,.048)*v,blue);
-    base*=1.-.111*seam-.084*silicone-.049*slits+.037*knurl*field;
-    bump=.001*lower-.0007*seam-.00045*slits+.00013*knurl*field+.0008*plate;
+    base*=1.-.111*seam-.084*silicone-.147*slits+.037*knurl*field;
+    bump=.001*lower-.0007*seam-.0012*slits+.00013*knurl*field+.0008*plate;
     gloss=.115+.266*blue;
     if (inside)
     {
@@ -245,26 +245,7 @@ void OutsoleDetail(int id,int part,float3 p,float2 uv,inout float3 base,inout fl
         bump-=.00132*textMask;
     }
 
-    if (_Sampled>.5)
-    {
-        // Preserve fine molded edges in the dimensionally registered sidewall.
-        // Main shading and the contour are calculated on the curved midsole.
-        float2 pwall=float2(p.x,(inside?.5:0.)+clamp(p.y/.42,.002,.489));
-        float4 skin=tex2Dlod(_Rubber,float4(pwall,0,0));
-        float cut=smoothstep(.02,.078,p.x)*(1.-smoothstep(.91,.985,p.x));
-        float lip=smoothstep(.0,.148,uv.y)*(1.-smoothstep(.83,1.,uv.y));
-        float exists=smoothstep(.0,.015,skin.a);
-        float amount=lip*cut*exists;
-        if (id==4 && p.x>.48 && skin.b>skin.r+.15 && p.y>.062) amount=0.;
-        if (id==6) amount*=smoothstep(.07,.44,skin.r);
-        if (id==5 && skin.g>.47) amount=0.;
-        float3 material=skin.rgb*(id==4?1.094:id==5?1.14:1.04);
-        float relief=(skin.a-.502)*(id==4?.00054:.00137);
-        base=lerp(base,material,amount*(id==4?.91:.87));
-        bump=lerp(bump,relief,amount*.86);
-        gloss=lerp(gloss,id==4?.158:id==5?.274:.328,amount*.82);
-    }
-    float blend=1.-smoothstep(.003,.075,uv.y);
+    float blend=1.-smoothstep(.007,.168,uv.y);
     base=lerp(base,rubber.rgb*1.09,blend);
     bump=lerp(bump,h*.0034,blend);
     base*=1.-.125*smoothstep(.972,1.,uv.y);

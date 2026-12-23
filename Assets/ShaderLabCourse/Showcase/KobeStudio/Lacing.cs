@@ -30,13 +30,13 @@ namespace KobeStudio
             return t*t*(3-2*t);
         }
         static Vector2[] Rows(Shoe s) => s.Model==4?Philly:s.Model==5?Fever:Reverse;
-        static float Tip(Shoe s) => s.Model==4?.654f:s.Model==5?.686f:.69f;
+        static float Tip(Shoe s) => s.Model==4?.654f:s.Model==5?.676f:.68f;
         static float Neck(Shoe s) => s.Model==5?.25f:.234f;
-        static float Cap(Shoe s) => s.Model==4?.489f:s.Model==5?.487f:.512f;
+        static float Cap(Shoe s) => s.Model==4?.482f:s.Model==5?.477f:.502f;
         static float HalfWidth(Shoe s,float x)
         {
-            float front=s.Model==4?.078f:s.Model==5?.068f:.079f;
-            float rear=s.Model==4?.121f:s.Model==5?.092f:.104f;
+            float front=s.Model==4?.0775f:s.Model==5?.065f:.079f;
+            float rear=s.Model==4?.113f:s.Model==5?.079f:.094f;
             float opening=Ease(.30f,.55f,x);
             return Lerp(front+.004f*opening,rear,Ease(.548f,Tip(s),x));
         }
@@ -52,38 +52,6 @@ namespace KobeStudio
             return Sign(z)*Clamp(f+delta,0,.56f);
         }
         static V Bed(Shoe s,float x,float z) => s.Upper(x,Across(s,x,z));
-        // The V has a deeper padded throat and the upper rows of the IV
-        // have a turned-up backing. Taper under the exposed ends of the tape.
-        static float Padding(Shoe s,float x)
-        {
-            if(s.Model==5) return (.007f+.015f*Ease(.364f,.52f,x))*Ease(.242f,.278f,x)*Ease(.677f,.592f,x);
-            return .0022f*Ease(.24f,.278f,x)+.0035f*Ease(.42f,.568f,x);
-        }
-        static V Seat(Shoe s,float x,float z)
-        {
-            return Bed(s,x,z)+V.up*Padding(s,x);
-        }
-        static void Stay(Shoe s,int side,Vector2[] rows)
-        {
-            float end=rows[rows.Length-1].x;
-            V At(float u,float v)
-            {
-                float x=Lerp(rows[0].x-.024f,end+.025f,u);
-                float rail=Min(HalfWidth(s,x),s.Width(x)*.528f);
-                float z=rail+Lerp(-.004f,.041f,v);
-                float f=Across(s,x,side*z)+side*.116f*Ease(.39f,1,v);
-                float fade=Ease(0,.04f,u)*Ease(1,.956f,u)*Ease(1,.48f,v);
-                return s.Upper(x,f)+V.up*((Padding(s,x)+.001f)*fade-.0007f*(1-fade));
-            }
-            int paint=s.Model==5?0x101D36:0xffffff;
-            s.Grid(120,16,s.Model==5?Edge:1,paint,At);
-            if(s.Model==5)
-            {
-                V Skive(float t)=>At(t,.62f)+.00075f*V.up;
-                s.Tube(124,7,Stitch,0x233957,.00079f,Skive);
-            }
-            s.Grid(120,5,Edge,Piping(s,.51f),(u,v)=>At(u,0)-v*.027f*V.up);
-        }
         static V Normal(Shoe s,float x,float z)
         {
             float f=Across(s,x,z);
@@ -96,15 +64,14 @@ namespace KobeStudio
         {
             bool iv=s.Model==4,v=s.Model==5;
             Vector2[] rows=Rows(s);
-            int lace=iv?0xEAE1DE:v?0xF9222D:0x86EE33;
-            int cap=iv?0x3874C9:v?0xFA1728:0xCE1021;
+            int lace=iv?0xFFF6F2:v?0xFF273A:0x93F538;
+            int cap=iv?0x4584CD:v?0xFF152E:0xDA0B21;
             int trim=iv?0xBD1531:v?0xFFBC30:0xC81224;
             Tongue(s,cap,trim);
             Crest(s,iv?0xF4F7FF:v?0x071428:0x8FFF30);
             BoundEdge(s);
             for(int side=-1;side<=1;side+=2)
             {
-                Stay(s,side,rows);
                 CollarWing(s,side,rows[rows.Length-1].x);
                 for(int i=0;i<rows.Length;i++)
                 {
@@ -134,8 +101,8 @@ namespace KobeStudio
                 V toe=s.Upper(x,side*.414f);
                 float rise=Ease(start,last+.006f,x);
                 float angle=Clamp01((.807f-x)/.144f);
-                V collar=s.Upper(x,side*(s.Model==4?.618f:s.Model==5?.569f:.593f)*Sqrt(1-angle*angle));
-                V peak=new V(x,s.Crown(x)+.009f+Padding(s,x),s.Center(x)+side*.594f*s.Width(x));
+                V collar=s.Upper(x,side*.593f*Sqrt(1-angle*angle));
+                V peak=new V(x,s.Crown(x)+.006f,s.Center(x)+side*.56f*s.Width(x));
                 V edge=V.Lerp(toe-V.up*.006f,peak,rise);
                 return V.Lerp(edge,collar,Ease(.675f,.741f,x));
             }
@@ -181,7 +148,7 @@ namespace KobeStudio
                 }
                 float rim=s.Model==6?.0035f:.0029f;
                 V n=Normal(s,x,z);
-                return Seat(s,x,z)+n*rim;
+                return Bed(s,x,z)+n*rim;
             }
             int edge=s.Model==4?0x224B93:s.Model==5?0x0A1429:0xFF2933;
             float r=s.Model==6?.0048f:.0037f;
@@ -194,20 +161,15 @@ namespace KobeStudio
 
         static void Eyelet(Shoe s,float x,float z,bool finalRow)
         {
-            V c=Seat(s,x,z),n=Normal(s,x,z);
+            V c=Bed(s,x,z),n=Normal(s,x,z);
             V axis=(Bed(s,x+.0008f,z)-Bed(s,x-.0008f,z)).normalized;
             V perp=V.Cross(axis,n).normalized;
             V Radial(float u)=>Cos(Tau*u)*axis+Sin(Tau*u)*perp*.915f;
-            float r=finalRow?.0102f:s.Model==6?.0093f:.0089f;
+            float r=finalRow?.0104f:.0088f;
             int color=Piping(s,x);
             s.Grid(28,2,Hole,0x120C13,(u,v)=>c+(.0012f+.00035f*v)*n+Radial(u)*r*v);
-            float gauge=finalRow && s.Model==4?.00212f:s.Model==6?.0027f:.0013f;
+            float gauge=finalRow && s.Model==4?.00212f:s.Model==6?.0018f:.00087f;
             s.Grid(28,10,Rim,color,(u,v)=> c+n*(.0016f+gauge*Sin(Tau*v))+Radial(u)*(r+gauge*Cos(Tau*v)));
-            // Low annular reinforcement lies on the facing under the rolled
-            // eyelet. It still catches side light at the lowest camera angles.
-            float skirt=s.Model==6?.0069f:.0049f;
-            s.Grid(32,7,Rim,Shade(color,.79f),(u,v)=>
-                c+n*(.0023f*(1-v*v)-.0007f)+Radial(u)*(r+v*skirt));
         }
 
         static int Shade(int color,float gain)
@@ -222,23 +184,22 @@ namespace KobeStudio
         {
             float t=Tip(s),w=HalfWidth(s,x);
             float x0=x+.028f*(1-Sqrt(Max(0,1-f*f)))*(1-Ease(Neck(s),Neck(s)+.045f,x));
-            V a=Seat(s,x0,w*f);
+            V a=Bed(s,x0,w*f);
             float sq=f*f;
             a.y+=.0028f-.0009f*sq+.00034f*Cos(x*143f+sq*4f);
             float v=InverseLerp(.548f,t,x);
             float slope=s.Model==5?.786f:.586f;
-            float crown=Lerp(s.Crown(.548f)+Padding(s,.548f)+.0028f,Cap(s),v*Lerp(slope,1f,v));
-            crown=Max(s.Crown(Min(x,.662f))+Padding(s,x)+.0026f,crown);
+            float crown=Lerp(s.Crown(.548f)+.0028f,Cap(s),v*Lerp(slope,1f,v));
+            crown=Max(s.Crown(x)+.0026f,crown);
             // A curved cross-section folds the shoulders back into the shoe.
             // The edge drops below the rolled lip instead of leaving a flat
             // padded flap standing clear of the collar in profile.
             float inset=s.Model==4?.055f:s.Model==5?.018f:.017f;
             float bend=sq*(inset+.045f*(1-v));
-            float corner=(s.Model==6?.064f:.052f)*sq*sq*sq;
+            float corner=(s.Model==6?.077f:.058f)*sq*sq*sq;
             float curl=s.Model==4?.237f:s.Model==5?.158f:.203f;
             float z=w*f*(1-curl*sq);
-            float fold=(s.Model==4?.006f:s.Model==6?.004f:.0015f)*Sin(f*3.8f+1f)*Ease(.598f,t,x);
-            V b=new V(x+bend+fold,crown-.036f*sq-corner+.0025f*f,s.Center(x)+z);
+            V b=new V(x+bend,crown-.034f*sq-corner,s.Center(x)+z);
             return V.Lerp(a,b,Ease(.555f,.614f,x));
         }
 
@@ -302,65 +263,59 @@ namespace KobeStudio
         // each station permit the lace edges to bend as the strap turns.
         static void Span(Shoe s,Vector2 start,Vector2 end,int sign,int rgb,bool toe,bool finalRow)
         {
-            const int slices=72;
-            float h=s.Model==4?.0036f:s.Model==5?.00353f:.00435f;
-            float w=s.Model==4?.0094f:s.Model==5?.0082f:.0085f;
+            const int slices=52;
+            float h=s.Model==4?.00358f:s.Model==5?.0032f:.00369f;
+            float w=s.Model==4?.00996f:s.Model==5?.00825f:.00875f;
             V At(float t)
             {
-                float a=Lerp(t,t*t*(3-2*t),.25f);
-                float x=Lerp(start.x+(toe?0:.013f),end.x,a);
-                float startZ=toe?start.y:start.y+.0015f;
-                float z=sign*Lerp(startZ,-end.y,a);
-                // Form a shallow saddle under the tongue crest. Never fold
-                // the tape back on itself at the last pair of eyelets.
-                if(finalRow) x-=(s.Model==4?.012f:.013f)*Sin(PI*t);
-                else if(toe) x-=.0068f*Sin(PI*t);
-                else x+=.0024f*Sin(Tau*t)*sign;
-                V bed=Seat(s,x,z), n=Normal(s,x,z);
-                float f=Clamp(z/HalfWidth(s,x),-1,1);
-                float spine=Face(s,x,f).y;
-                float rise=Max(0,spine-bed.y-.0028f);
-                // Contact with the cap is resolved in height, without moving
-                // the tape sideways when the folded tongue normal switches.
-                float gap=Min(t,1-t);
-                float contact=Ease(0,.144f,gap);
-                bed.y+=rise*contact;
-                float arch=Ease(0,.454f,gap);
-                float bridge=toe?0:sign<0?(2*h+.0012f)*arch:.0009f*arch;
-                bed.y+=(sign<0?.003f:.001f)*arch*Ease(.32f,.614f,x);
-                float up=h+.00415f+bridge;
-                float turn=Sin(PI*.5f*Clamp01(gap/.121f));
-                float below=-.0056f;
-                if(!toe && t<.5f)
+                float a=Lerp(t,t*t*(3-2*t),.71f);
+                float x=Lerp(start.x+(toe?0:.0075f),end.x,a);
+                float z=sign*Lerp(toe?start.y:HalfWidth(s,start.x)+.007f,-end.y,a);
+                // The last pass leaves a recognisable shallow X over the pad.
+                if(finalRow)
+                    x-=(s.Model==4?.014f:.019f)*Sin(PI*t);
+                else if(toe)
+                    x-=.0068f*Sin(PI*t);
+                float distance=Min(t,1-t);
+                float factor=Sin(PI*.5f*Clamp01(distance/.152f));
+                float up=Lerp(-.0045f,h+.00325f,factor);
+                float bridge=Ease(.33f,0,Abs(t-.5f));
+                if(!toe && sign<0)up+=(2*h+.00064f)*bridge;
+                if(!toe && sign>0)up+=.00045f*bridge;
+                float f=z/HalfWidth(s,x);
+                V n=Normal(s,x,z);
+                V top=Bed(s,x,z);
+                float throat=Ease(.97f,.53f,Abs(f));
+                if(x>.536f)
                 {
-                    // The returning ribbon runs *under* the facing until it
-                    // reaches the rolled edge. Keep its outer end submerged
-                    // and let the tape emerge from behind that edge.
-                    float rail=Min(HalfWidth(s,x),s.Width(x)*.528f);
-                    float run=rail-Abs(z)+(s.Model==4?.004f:0);
-                    turn=Ease(-.010f,.014f,run);
-                    below=-.012f;
+                    float fold=throat*Ease(.536f,.569f,x);
+                    var skin=Face(s,x,Clamp(f,-1,1));
+                    V padNormal=FaceNormal(s,x,Clamp(f,-1,1));
+                    if(skin.y>top.y)
+                    {
+                        fold*=Ease(0,.004f,skin.y-top.y);
+                        top=V.Lerp(top,skin-.0029f*padNormal,fold);
+                        n=V.Lerp(n,padNormal,fold).normalized;
+                    }
                 }
-                V lift=V.Lerp(n,V.up,arch*.75f).normalized;
-                return bed+lift*Lerp(below,up,turn);
+                return top+n*up;
             }
 
             var points=new V[slices+1];
             var width=new V[slices+1];
             var depth=new V[slices+1];
             for(int i=0;i<=slices;i++)points[i]=At(i/(float)slices);
-            // A flat woven strap has finite bending stiffness. Relax its
-            // tangent over a few millimeters while fixing both anchor points.
-            var raw=new V[slices+1];
-            for(int step=0;step<3;step++)
+            if(finalRow)
             {
-                System.Array.Copy(points,raw,slices+1);
+                // Distribute the change in direction at the rounded wing
+                // over the length of the cord, leaving both eyelets fixed.
+                var raw=(V[])points.Clone();
                 for(int i=1;i<slices;i++)
                 {
-                    int count=Min(finalRow?6:3,Min(i,slices-i));
-                    V total=raw[i]*(count+1);
-                    for(int k=1;k<=count;k++) total+=(raw[i-k]+raw[i+k])*(count+1-k);
-                    points[i]=total/((count+1)*(count+1));
+                    int reach=Min(4,Min(i,slices-i));
+                    V smoothed=raw[i];
+                    for(int k=1;k<=reach;k++)smoothed+=raw[i-k]+raw[i+k];
+                    points[i]=V.Lerp(raw[i],smoothed/(2*reach+1),.82f);
                 }
             }
             for(int i=0;i<=slices;i++)
@@ -371,37 +326,28 @@ namespace KobeStudio
                 V axis=(s.Upper(x+.001f,0)-s.Upper(x-.001f,0)).normalized;
                 V shortAxis=V.Cross(tangent,axis).normalized;
                 V longAxis=V.Cross(shortAxis,tangent);
-                float twist=.195f*Sin(PI*t)*Sin(t*Tau+start.x*17f)+.15f*sign*Cos(PI*t);
-                float taper=.667f+.333f*Ease(0,.152f,Min(t,1-t));
+                float twist=.125f*Sin(PI*t)*Sin(t*Tau+start.x*17f);
+                float taper=.706f+.294f*Clamp01(Min(t,1-t)*8f);
                 width[i]=(longAxis*Cos(twist)+shortAxis*Sin(twist))*w*taper;
                 depth[i]=(shortAxis*Cos(twist)-longAxis*Sin(twist))*h;
             }
-            float SoftSquare(float x)=>Sign(x)*Pow(Abs(x),s.Model==4?.718f:.898f);
-            int Tint(float t,float v)
-            {
-                // The lower ribbon loses diffuse light where it runs under
-                // its partner. Follow the crossing angle of each lace row.
-                float span=Max(.032f,end.x-start.x-.011f);
-                float under=(!toe&&sign>0)?Ease(w*2.11f,w*.66f,Abs(t-.5f)*span*2):0;
-                float pinch=Ease(toe||t>.5f?.17f:.26f,.026f,Min(t,1-t));
-                float edge=Pow(Abs(Cos(Tau*v)),7);
-                return Shade(rgb,(1-.41f*pinch)*(1-.61f*under)*(1-.237f*edge));
-            }
+            float SoftSquare(float x)=>Sign(x)*Pow(Abs(x),.765f);
+            int Tint(float t,float v)=>Shade(rgb,Lerp(.58f,1f,Clamp01(Min(t,1-t)*8.6f)));
             V Point(float u,float v)
             {
                 int i=RoundToInt(u*slices);
                 return points[i]+width[i]*SoftSquare(Cos(v*Tau))+depth[i]*SoftSquare(Sin(v*Tau));
             }
-            s.Grid(slices,22,Braid,Tint,Point);
+            s.Grid(slices,18,Braid,Tint,Point);
         }
 
         // Six tapered, faceted mouldings, each aligned to the actual cap
         // surface and closed along the perimeter to catch lateral light.
         static void Crest(Shoe s,int color)
         {
-            float top=Tip(s)-(s.Model==6?.0135f:.0105f);
-            float half=s.Model==4?.0456f:s.Model==5?.042f:.047f;
-            float length=s.Model==4?.039f:s.Model==5?.059f:.055f;
+            float top=Tip(s)-(s.Model==6?.0185f:.013f);
+            float half=s.Model==4?.044f:s.Model==5?.041f:.048f;
+            float length=s.Model==4?.043f:s.Model==5?.063f:.05f;
             for(int side=-1;side<=1;side+=2)
             {
                 int sign=side;
@@ -414,15 +360,10 @@ namespace KobeStudio
                         float f=sign*half*uv.x/HalfWidth(s,x);
                         float edge=Min(Min(u,v),Min(1-u,1-v));
                         float facet=1f-Abs(2*(stem?u:v)-1);
-                        float lift=.0006f+.0016f*Clamp01(edge*7.8f)+.00245f*facet;
+                        float lift=.0013f+.0017f*Clamp01(edge*7.8f)+.0015f*facet;
                         return Face(s,x,f)+lift*FaceNormal(s,x,f);
                     }
-                    int Plane(float u,float v)
-                    {
-                        float t=stem?u:v;
-                        return Shade(color,Lerp(1,.772f,Ease(.459f,.545f,t)));
-                    }
-                    s.Grid(20,12,Gel,Plane,Point);
+                    s.Grid(20,10,Gel,color,Point);
                     for(int k=0;k<=1;k++)
                     {
                         float e=k;

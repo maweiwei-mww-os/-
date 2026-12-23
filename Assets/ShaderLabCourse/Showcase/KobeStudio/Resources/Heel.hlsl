@@ -29,79 +29,72 @@ void HeelDetail(int id, int part, float3 p, float2 uv, inout float3 base, inout 
     float medial = step(.5, uv.x);
     float d = t * t * (id == 4 ? .380 - .010 * medial : id == 5 ? .139 : .358 - .016 * medial);
     float y = p.y;
-    float rear = smoothstep(.894, .950, p.x);
+    float rear = smoothstep(.923, .972, p.x);
     float4 mark = tex2Dlod(_Rear, float4(.5 + p.z / .4, y / .5, 0, 0));
-    float area = rear * ink(abs(p.z) - .100, .022) * smoothstep(.121, .132, y) * ink(y - .282, .011);
+    float area = rear * ink(abs(p.z) - .091, .025) * smoothstep(.126, .144, y) * ink(y - .265, .019);
     area *= _Sampled;
     float signature = _Sampled * smoothstep(.861, .918, p.x) * mark.a;
     float3 paint;
 
     if (id == 4)
     {
-        float a = .275 - .543 * d, b = .192 + .80 * d;
+        float a = .288 - .55 * d, b = .190 + .63 * d;
         float roundOver = max(0, .036 - abs(a - b));
         float edge = min(a, b) - roundOver * roundOver / .144 - y;
         float lacquer = smoothstep(-.0007, .0018, edge);
         float bevel = ink(abs(edge - .015) - .004, .005);
         float seam = ink(abs(edge) - .001, .0008);
-        float3 leather = float3(.062, .212, .511) * (.92 + .18 * smoothstep(.16, .29, y));
-        float3 tpu = lerp(float3(.080, .144, .355), float3(.092, .185, .442), bevel);
+        float3 leather = float3(.065, .238, .555) * (.92 + .18 * smoothstep(.16, .29, y));
+        float3 tpu = lerp(float3(.029, .081, .272), float3(.043, .164, .451), bevel);
         base = lerp(leather, tpu, lacquer) * (1. - .39 * seam);
-        // The injection-mold seam is visible underneath the hot-stamped number.
-        float joinLine = ink(abs(p.z) - .00058, .00052) * lacquer * rear;
-        base = lerp(base, mark.rgb, .72 * area);
-        base += joinLine * .045;
+        base = lerp(base, mark.rgb, .29 * area);
         float relief = heelStamp(float2(p.z, (y - .2455) * .94));
         float numeral = ink(relief, .0012) * rear;
-        base *= 1. - .19 * numeral;
-        float flash = ink(heelStamp(float2(p.z, (y - .244) * .94)), .0006) * rear;
-        base += .25 * saturate(flash - numeral);
-        bump = .00135 * numeral - .00048 * seam + .00034 * joinLine;
-        gloss = lerp(.47, .913, lacquer) + .15 * numeral;
-        paint = float3(.82, .83, .85);
+        base *= 1. - .44 * numeral;
+        base += (.085 + .18 * saturate((.248 - y) * 75.)) * rear * ink(abs(relief) - .00045, .00075);
+        bump = .0024 * numeral - .0007 * seam;
+        gloss = lerp(.32, .927, lacquer) + .13 * numeral;
+        paint = float3(.76, .80, .85);
     }
     else if (id == 5)
     {
         float2 field = float2(p.z / .145, (y - .181) / .117);
-        float heat = exp(-dot(field, field) * 1.25 - d * 5.5);
+        float heat = exp(-dot(field, field) * 1.57 - d * 6.3);
         base = lerp(float3(1., .761, .036), float3(.987, .102, .041), heat);
-        base = lerp(base, mark.rgb * 1.028, .71 * area);
+        base = lerp(base, mark.rgb, .32 * area);
         float stepY = clamp(round((y - .227) / .0095), 0., 5.);
         float vent = length(float2(p.z * .83, y - .227 - stepY * .0095));
-        float dotCap = ink(vent - .00205, .0012) * rear;
-        base *= 1. - .052 * dotCap;
-        bump = -.00072 * dotCap;
-        gloss = .234;
-        paint = float3(.103, .067, .175);
+        float dotCap = ink(vent - .00235, .001) * rear;
+        base *= 1. - .15 * dotCap;
+        bump = -.0013 * dotCap;
+        gloss = .402;
+        paint = float3(.039, .051, .116);
     }
     else
     {
         // Same implicit cutting curve as the concave windows in Heel.Profile.
-        float q = (t - .190) / .603;
-        float h = (y - .227 + .121 * q) / (.065 * (1.08 - .45 * saturate(q)));
+        float q = (t - .218) / .595;
+        float h = (y - .217 + .105 * q) / (.067 * (1.06 - .34 * saturate(q)));
         float edge = (length(float2(2 * q - 1, h)) - 1) * .067;
         float lip = .317 - .579 * d - y;
         float window = ink(edge, .0021);
         float rail = ink(abs(lip - .016) - .004, .006);
         float piping = ink(abs(edge - .007) - .0025, .003);
-        float3 frame = lerp(float3(.990, .121, .067), float3(1., .229, .095), saturate(rail + piping));
-        // A milky inner layer is visible through the clear molded shell.
-        float3 insert = lerp(float3(.908, .494, .474), float3(.701, .072, .078), smoothstep(-.84, .62, h));
-        float waterline = smoothstep(-.87, -.22, h + q * .42);
-        insert *= 1. - .14 * waterline * smoothstep(-.043, -.006, edge);
+        float3 frame = lerp(float3(.932, .073, .070), float3(1., .213, .081), saturate(rail + piping));
+        float3 insert = lerp(float3(.797, .348, .358), float3(.571, .036, .051), smoothstep(-.92, .65, h));
         base = lerp(frame, insert, window);
         base *= 1. - .24 * ink(abs(edge) - .001, .001);
-        base = lerp(base, mark.rgb, .49 * area * (1. - window));
+        base = lerp(base, mark.rgb, .205 * area * (1. - window));
         float stepX = clamp(round(p.z / .012), -2., 2.);
         float dotCap = rear * ink(length(float2(p.z - stepX * .012, y - .272)) - .0026, .001);
-        bump = .00082 * dotCap + .00062 * piping;
-        gloss = lerp(.824, .678, window);
-        paint = float3(1., .673, .125);
+        bump = .0016 * dotCap + .00068 * piping;
+        gloss = lerp(.915, .62, window);
+        paint = float3(1., .658, .084);
     }
 
-    if (part == 31 || part == 32)
+    if (part == 32)
     {
-        base = id == 4 ? float3(.072, .203, .469) : id == 5 ? float3(.981, .675, .083) : float3(.923, .119, .082);
+        base = id == 4 ? float3(.098, .285, .604) : id == 5 ? float3(1., .761, .097) : float3(.979, .181, .104);
         gloss = id == 6 ? .85 : .366;
         bump = 0.;
     }

@@ -90,20 +90,10 @@ Shader "ShaderLabCourse/Showcase/KobeForm"
                 plane+=ray*(.244+plane.y)/max(.055,-ray.y);
                 float lateral=abs(plane.z)/(.156+max(0.,-ray.y)*.033);
                 float s=pow(abs(plane.x)/.478,4.)+lateral*lateral;
-                // Separate weight-bearing pads, with short contact falloff.
-                // A broad oval here made the sole appear to hover at high pitch.
-                float2 foreFoot=(plane.xz-float2(-.177,-.041))/float2(.237,.192);
-                float2 heelPad=(plane.xz-float2(.324,-.002))/float2(.168,.152);
-                float pads=min(dot(foreFoot,foreFoot),dot(heelPad,heelPad));
-                float floorShadow=(.565*exp(-.81*pads*pads)+.37*exp(-s*1.46))*(1.-.76*smoothstep(.32,.96,-ray.y));
-                float along=q.x*sign(_Pose[0].x);
-                float front=exp(-pow(abs(along+.171)/.157,3.));
-                float back=exp(-pow(abs(along-.344)/.139,3.));
-                float foot=exp(-pow(abs(fall+.002)/(.005+.082*abs(ray.y)),2.));
-                float sideLight=lerp(.27*shade+.54*close,.17*shade+.39*close+.61*foot*(front+back),1.-spread*spread);
-                float shadow=min(.954,lerp(sideLight,floorShadow,smoothstep(.066,.22,-ray.y)))*(1.-contact);
+                float floorShadow=(.6*exp(-s*1.14)+.47*exp(-s*.84))*(1.-.73*smoothstep(.27,.96,-ray.y));
+                float shadow=min(.925,lerp(.55*shade+.37*close,floorShadow,smoothstep(.086,.26,-ray.y)))*(1.-contact);
                 float3 paper=float3(.969,.969,.968)-.041*dot(q,q)+.003*grain;
-                c=lerp(c*(1.-shadow),paper*(1.-shadow*.964),_Paper);
+                c=lerp(c*(1.-shadow),paper*(1.-shadow*.765),_Paper);
                 return finish(c);
             }
             ENDHLSL
@@ -122,12 +112,6 @@ Shader "ShaderLabCourse/Showcase/KobeForm"
                 float3 q=mul((float3x3)_Pose,TreadDeform(i.p.xyz,i.uv)-pivot());
                 q.xy*=_Window.y/float2(_Window.x,1);
                 o.pos=clipPoint(q);
-                // Long lens around the toe and heel, measured orthographic
-                // projection on the four catalog axes. Keep NDC depth intact.
-                float perspective=1.+.512*pow(abs(_Pose[2].x),3.)*(q.z+.5);
-                float topLens=_Window.z<4.5?.182:_Window.z<5.5?.139:.087;
-                perspective+=topLens*pow(saturate(-_Pose[2].y),3.)*(q.z-.04);
-                o.pos.zw*=perspective;
                 #if UNITY_UV_STARTS_AT_TOP
                 o.pos.y=-o.pos.y;
                 #endif
