@@ -53,6 +53,14 @@ footer{padding-top:16px;border-top:1px solid #bdbeb9;margin-top:28px}
   figcaption{font-size:13px;padding:8px 10px}.overlay figcaption .mono{display:none}
   footer .mono{display:none}
 }
+.inspect{border-top:1px solid #bdbeb9;margin-top:30px}
+.inspect h2{font-size:20px;letter-spacing:-.025em;margin:0}
+#fits{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#fits figure{position:relative}
+#fits figcaption{position:absolute;left:0;top:0;z-index:1;background:none;border:0;font:600 12px Consolas,monospace;color:#555}
+.inspectionLinks{justify-content:flex-start;gap:12px 24px;font-size:14px;margin-top:16px}
+.inspectionLinks a{border-bottom:1px solid #999}
+@media(max-width:700px){#fits{gap:3px}#fits figcaption{font-size:11px;padding:4px}.inspect h2{font-size:16px}}
 </style>
 <main style="--split:50%">
 <header><b>KOBE STUDIO</b>
@@ -69,6 +77,21 @@ footer{padding-top:16px;border-top:1px solid #bdbeb9;margin-top:28px}
 </div>
 <div class="legend"><span id="detail" aria-live="polite"></span><a id="sheet" target="_blank" rel="noopener">打开七视图原图 ↗</a></div>
 <p id="error" role="alert" hidden>缺少本地照片或渲染图。请按 Tools/KobeStudio/README.md 中的步骤生成素材。</p>
+<section class="inspect">
+<div class="line"><h2>同一机位看三双鞋</h2>
+<nav id="inspectMode" aria-label="斜俯视图切换"><button data-id="0">鞋头斜俯</button><button data-id="1">后跟斜俯</button></nav></div>
+<div id="fits">
+<figure><figcaption>04</figcaption><canvas id="fit4" width="800" height="800" aria-label="费城"></canvas></figure>
+<figure><figcaption>05</figcaption><canvas id="fit5" width="800" height="800" aria-label="克拉克"></canvas></figure>
+<figure><figcaption>06</figcaption><canvas id="fit6" width="800" height="800" aria-label="反转青蜂侠"></canvas></figure>
+</div>
+<nav class="inspectionLinks">
+<a id="movie" target="_blank" rel="noopener" hidden>看 Unity 同步转台视频 ↗</a>
+<a id="closeup" target="_blank" rel="noopener">看斜俯视原图 ↗</a>
+<a href="https://www.youtube.com/watch?v=qkts2ClkqyM&amp;t=53s" target="_blank" rel="noopener noreferrer">实物视频 · 4 与 6 代同场 ↗</a>
+<a href="https://www.youtube.com/watch?v=ZKM7GLOanAQ&amp;t=96s" target="_blank" rel="noopener noreferrer">实物视频 · 5 代克拉克 ↗</a>
+</nav>
+</section>
 <footer><span>照片按鞋长近似对齐，拍摄角度和光照有差异。渲染使用实物照片提取的材质，鞋楦和纹深为估算。</span><span class="mono">4 / 5 / 6 切换鞋款　← → 切换角度</span></footer>
 </main>
 <script>
@@ -154,5 +177,20 @@ document.addEventListener('keydown',e=>{
 })
 select('mode',0)
 update()
+$('closeup').href=out+'Fit.png'
+$('movie').href=out+'Turntable.mp4'
+const probe=document.createElement('video')
+probe.preload='metadata'
+probe.onloadedmetadata=()=>{$('movie').hidden=false}
+probe.src=$('movie').href
+read($('closeup').href).then(sheet=>{
+  function fit(angle){
+    select('inspectMode',angle)
+    for(const n of [4,5,6])
+      $('fit'+n).getContext('2d').drawImage(sheet,800*angle,(n-4)*800,800,800,0,0,800,800)
+  }
+  bind('inspectMode',fit)
+  fit(0)
+}).catch(()=>{$('error').hidden=false})
 </script>
 </html>

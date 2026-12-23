@@ -65,13 +65,17 @@ public static class KobeCheck
             RenderTexture.active = resolved;
             RenderTexture.active = target;
             RenderTexture.active = previous;
-            Color32[] Draw(int model, float yaw, float pitch, float zoom = 1, float light = 0)
+            void Read(int model, float yaw, float pitch, float zoom, float light)
             {
                 gallery.Draw(target, model, yaw, pitch, zoom, light);
                 if (target.antiAliasing > 1) target.ResolveAntiAliasedSurface(resolved);
                 RenderTexture.active = target.antiAliasing > 1 ? resolved : target;
                 frame.ReadPixels(new Rect(0, 0, W, H), 0, 0, false);
                 RenderTexture.active = previous;
+            }
+            Color32[] Draw(int model, float yaw, float pitch, float zoom = 1, float light = 0)
+            {
+                Read(model,yaw,pitch,zoom,light);
                 return frame.GetPixels32();
             }
 
@@ -111,6 +115,7 @@ public static class KobeCheck
             Row(6, Draw(6, 0, -86));
             Save(sheet, "Inspect");
             var study = new Texture2D(2 * W, H * 3, TextureFormat.RGBA32, false, true);
+            var pairs = new Texture2D(2 * H, H * 3, TextureFormat.RGBA32, false, true);
             var details = new Texture2D(2 * W, H * 3, TextureFormat.RGBA32, false, true);
             try
             {
@@ -141,16 +146,24 @@ public static class KobeCheck
                     study.SetPixels32(W, 0, H, H, back);
                     study.SetPixels32(W + H, 0, H, H, toe);
                     Save(study, "Study" + model);
+                    pairs.SetPixels32(0, (6 - model) * H, H, H, Center(View(-89, 34)));
+                    pairs.SetPixels32(H, (6 - model) * H, H, H, Center(View(97, 32)));
                     details.SetPixels32(0, (6 - model) * H, W, H, sole);
                     details.SetPixels32(W, (6 - model) * H, H, H, back);
                     details.SetPixels32(W + H, (6 - model) * H, H, H, toe);
                 }
                 Save(details, "Details");
+                Save(pairs, "Fit");
+                var args = Environment.GetCommandLineArgs();
+                int index=Array.IndexOf(args,"-kobeEncoder");
+                if(index>=0 && index+1<args.Length)
+                    Turntable(args[index+1],(model,yaw,pitch,light)=>Read(model,yaw,pitch,.992f,light),frame);
             }
             finally
             {
                 UnityEngine.Object.DestroyImmediate(study);
                 UnityEngine.Object.DestroyImmediate(details);
+                UnityEngine.Object.DestroyImmediate(pairs);
             }
         }
         finally
@@ -182,6 +195,46 @@ public static class KobeCheck
         for (int i = 0; i < a.Length; i++)
             diff += Math.Abs(a[i].r - b[i].r) + Math.Abs(a[i].g - b[i].g) + Math.Abs(a[i].b - b[i].b);
         return (double)diff / (a.Length * 3);
+    }
+
+    // All rows use the same pose, focal length and key light on each frame.
+    // Encode the GPU readback directly so the camera can be audited in motion.
+    static void Turntable(string encoder, Action<int,float,float,float> render, Texture2D readback)
+    {
+        string destination = Path.Combine(Output, "Turntable.mp4");
+        var info = new System.Diagnostics.ProcessStartInfo
+        {
+            FileName=encoder, UseShellExecute=false, CreateNoWindow=true, RedirectStandardInput=true,
+            Arguments=$"-hide_banner -loglevel error -f rawvideo -pix_fmt rgb24 -s {W}x{3*H} -r 24 -i pipe:0 " +
+                "-an -vf vflip,scale=1280:1920:flags=lanczos -threads 4 -c:v libx264 -preset veryfast " +
+                $"-crf 16 -pix_fmt yuv420p -movflags +faststart -y \"{destination}\""
+        };
+        using (var process=System.Diagnostics.Process.Start(info))
+        {
+            var bytes=new byte[W*H*3];
+            using (var pipe=process.StandardInput.BaseStream)
+            {
+                for(int i=0;i<432;++i)
+                {
+                    float time=i/24f;
+                    float angle=-30*Mathf.Min(12,time);
+                    float phase=angle*Mathf.Deg2Rad;
+                    float pitch=time<12 ? 5+27*Mathf.Pow(Mathf.Sin(phase),2) :
+                        5*Mathf.Clamp01(1-(time-12)*3)+89.9f*Mathf.Sin((time-12)*Mathf.PI/3);
+                    float light=34*Mathf.Sin(time*Mathf.PI/4.5f);
+                    for(int model=6;model>=4;--model)
+                    {
+                        render(model,angle,pitch,light);
+                        readback.GetRawTextureData<byte>().CopyTo(bytes);
+                        pipe.Write(bytes,0,bytes.Length);
+                    }
+                    if(i%72==0) Debug.Log($"Kobe movie {i}/432");
+                }
+            }
+            process.WaitForExit();
+            if(process.ExitCode!=0) throw new Exception("Turntable encoding failed");
+            Debug.Log("Kobe movie 432/432");
+        }
     }
 
     static void Build()

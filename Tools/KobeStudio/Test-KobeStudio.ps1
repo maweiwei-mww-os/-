@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Editor,
-    [ValidateSet('preview', 'build')][string]$Mode = 'preview'
+    [ValidateSet('preview', 'build')][string]$Mode = 'preview',
+    [string]$Encoder
 )
 
 # Build from a copy so that the source project's scene and player settings stay intact.
@@ -12,7 +13,7 @@ if (!(Test-Path -LiteralPath "$source/KobeStudio.unity" -PathType Leaf)) {
     throw 'Missing KobeStudio.unity'
 }
 foreach ($model in 4,5,6) {
-    foreach ($zone in 'Rear','Tread','Panel','Deck') {
+    foreach ($zone in 'Rear','Tread','Panel','Deck','Rubber') {
         if (!(Test-Path -LiteralPath "$source/Resources/Study/$zone$model.bytes" -PathType Leaf)) {
             throw 'Run Tools/KobeStudio/Prepare-Study.ps1 before capturing the multi-view material study.'
         }
@@ -48,6 +49,10 @@ Copy-Item -LiteralPath "$PSScriptRoot/KobeCheck.cs" -Destination "$stage/Assets/
 
 $log = Join-Path $stage 'test.log'
 $argsLine = '-batchmode -quit -projectPath "{0}" -buildTarget Win64 -force-d3d11 -logFile "{1}" -executeMethod KobeCheck.Run -kobeMode {2}' -f $stage,$log,$Mode
+if ($Encoder) {
+    $fullEncoder=(Resolve-Path -LiteralPath $Encoder).Path
+    $argsLine+=' -kobeEncoder "'+$fullEncoder+'"'
+}
 $process = Start-Process -FilePath $Editor -ArgumentList $argsLine -WindowStyle Hidden -PassThru
 try {
     if (!$process.HasExited) { $process.PriorityClass = [System.Diagnostics.ProcessPriorityClass]::BelowNormal }

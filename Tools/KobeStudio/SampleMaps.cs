@@ -140,15 +140,37 @@ internal sealed class SampleMaps
             // bottom and eyestay transitions being applied a second time.
             return a<.01f?Color.Transparent:Color.FromArgb(Byte(a*255),c);
         });
+        // Wrap the two sidewalls independently. The patterned insert, molded
+        // lettering and color breaks never share coordinates with the tread.
+        Save("Rubber",1536,640,(u,v)=>{
+            bool medial=v>=.5f;
+            float h=(medial?v-.5f:v)*.42f;
+            float width=id==5?880:1175;
+            float x=medial?(id==5?979:1308)-u*width:(id==5?100:130)+u*width;
+            float y=(id==5?830:id==6?1106:1104)-h*width;
+            ImageData img=medial?inner:outer;
+            Color c=img.At(x,y);
+            float local=Level(c);
+            float r=width*.004f;
+            float ambient=.25f*(Level(img.At(x-r,y))+Level(img.At(x+r,y))+Level(img.At(x,y-r))+Level(img.At(x,y+r)));
+            float high=(local-ambient)/(35+ambient);
+            bool paper=c.R>223 && c.G>223 && c.B>223;
+            if(paper||h<.003f||u<.002f||u>.998f)return Color.FromArgb(0,0,0,0);
+            return Color.FromArgb(Math.Max(1,Byte(128+446*high)),c);
+        });
         var top=Load(3);
         Save("Deck",W,H,(u,v)=>{
             float tr=id==5?882:1182;
-            float x=(id==4?503:id==5?385:495)+(plan.Center(u)+(.5f-v)*-2*plan.Width(u)*.965f)*tr;
+            // Sample the shoe facing the same direction as the modeled foot.
+            // In image space the lateral border is on the right of the photo.
+            float center=id==4?914+14*u:id==5?684+6*u:914+8*u;
+            float x=center-(plan.Center(u)+(v-.5f)*2*plan.Width(u)*.965f)*tr;
             float y=(id==5?980:1310)-tr*u;
             Color c=top.At(x,y);
             if(u>.247f&&u<.72f || u>.943f || u<.015f)return Color.Transparent;
             if(u<.31f && (c.R>210&&c.G>203&&c.B>199||c.G>c.R+24&&id==6))return Color.Transparent;
-            if(u>.7f && Math.Abs(v-.5f)>.282f)return Color.Transparent;
+            if(u>.7f && Math.Abs(v-.5f)>.315f)return Color.Transparent;
+            if(u>.75f && c.R>218 && c.G>218 && c.B>218)return Color.Transparent;
             return c;
         });
     }

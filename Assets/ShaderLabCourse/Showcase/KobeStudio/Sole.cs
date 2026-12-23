@@ -49,7 +49,9 @@ namespace KobeStudio
             // rolling up. Avoid a knife edge along the toe and the rear seam.
             float toe=Ease(.13f,0,x);
             float heel=Ease(.924f,1,x);
-            return Max(0,y)*.001f*(1-.22f*toe-.42f*heel);
+            float returnLift=row==2?.0064f:row==3?.0094f:row>=4?.0032f:0;
+            return Max(0,y)*.001f*(1-(row<2?.18f:.031f)*toe-.43f*heel)
+                + returnLift*Dome(x,.052f,.086f);
         }
 
         // Both surfaces reuse the same cross sections, including the rounded
@@ -57,14 +59,15 @@ namespace KobeStudio
         readonly struct Section
         {
             readonly int model;
-            readonly float x,center,width,top,outer,inner,rollover,lipWidth;
+            readonly float x,center,width,lateral,medial,outer,inner,rollover,lipWidth;
             public Section(Shoe s,float u)
             {
                 model=s.Model;
                 x=u;
                 center=s.Center(u);
                 width=s.Width(u);
-                top=s.Rim(u);
+                lateral=s.Rim(u);
+                medial=s.Rim(u,1);
                 int row=(s.Model-4)*2;
                 outer=Height(row,u);
                 inner=Height(row+1,u);
@@ -75,8 +78,14 @@ namespace KobeStudio
 
             float Return(float v)
             {
-                float r=Clamp01(1-v/.42f);
-                return x+r*r*(.011f*Ease(.089f,0,x)-.009f*Ease(.914f,1,x));
+                // Distinct toe bumper radii and undercuts, joined to the last
+                // just above the front apex. The back of the V rolls further in.
+                float apex=model==5?.41f:model==6?.477f:.51f;
+                float a=(v-apex)/(v<apex?apex:1-apex);
+                float setback=v<apex?(model==6?.006f:.012f):(model==5?.0105f:.006f);
+                float back=model==5?.021f:model==4?.014f:.016f;
+                float heel=back*Pow(Clamp01(1-v/.6f),2)+.003f*Ease(.62f,1,v);
+                return x+a*a*setback*Ease(.081f,0,x)-heel*Ease(.916f,1,x);
             }
 
             public Vector3 Tread(float t)
@@ -94,6 +103,7 @@ namespace KobeStudio
 
             public Vector3 Wall(int side,float v)
             {
+                float top=side<0?lateral:medial;
                 float b=side<0?outer:inner;
                 float y=Lerp(b+.0055f*rollover,top,v);
                 float bevel=1-Pow(Clamp01(1-v/.267f),2.45f);
@@ -104,7 +114,7 @@ namespace KobeStudio
                     float rail=y-top+.035f;
                     float grooves=Ease(.38f,.47f,x)*Ease(.017f,.024f,y)*Ease(-.001f,-.005f,rail);
                     relief=.0028f*Ease(-.002f,.007f,rail)-.0021f*Dome(rail,0,.0036f);
-                    relief-=.0016f*Dome(Repeat((x+.80f*y)/.033f,1),.5f,.127f)*grooves;
+                    relief-=.00044f*Dome(Repeat((x+.80f*y)/.033f,1),.5f,.127f)*grooves;
                     float plate=Min(.027f-y,.084f-Abs(x-.805f)-.87f*y);
                     if(side<0) relief+=.002f*Ease(-.002f,.002f,plate)-.0013f*Dome(plate,0,.0024f);
                 }
@@ -129,6 +139,8 @@ namespace KobeStudio
                     relief+=.0052f*Dome(x+.66f*(y-.092f),.465f,.068f)*Ease(.24f,.81f,v);
                 }
                 float depth=relief*rollover*Ease(0,.13f,v)*Ease(1,.91f,v);
+                float waist=model==5?.006f:model==6?.0038f:.0021f;
+                depth+=rollover*Sin(v*PI)*(waist*Dome(x,.83f,.22f)-.0044f*Dome(x,.54f,.136f));
                 return new Vector3(Return(v),y,center+side*(radius+depth));
             }
 
